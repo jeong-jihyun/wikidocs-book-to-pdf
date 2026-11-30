@@ -7,7 +7,7 @@ FROM python:3.12-slim
 # - fonts-noto-color-emoji : ✅ 같은 이모지
 RUN apt-get update && apt-get install -y --no-install-recommends \
       libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 \
-      fonts-nanum fonts-nanum-coding fonts-noto-color-emoji fonts-dejavu-core \
+      fonts-nanum fonts-noto-color-emoji fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv
