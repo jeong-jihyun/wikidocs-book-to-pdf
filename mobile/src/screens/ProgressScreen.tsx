@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Api, ApiError, JobStatus } from '../api';
+import { isRelayActive, stopRelay } from '../relay';
 import { Bar, Btn, C, Card, Note, StepBadge } from '../ui';
 
 // 단계별로 전체 막대에서 차지하는 구간 (수집이 오래 걸리므로 가장 넓게)
@@ -74,6 +75,9 @@ export function ProgressScreen({
 
   const finished = job && (job.status === 'error' || job.status === 'cancelled');
   const pct = job ? overall(job) : 0;
+  const collecting = job?.status === 'collecting';
+  // 폰이 받아 보내던 중 앱이 꺼졌다 켜지면 받기가 멈춘 상태 → 다시 시작해야 함
+  const stalled = collecting && !isRelayActive(jobId);
 
   return (
     <ScrollView
@@ -127,6 +131,18 @@ export function ProgressScreen({
         </Card>
       ) : null}
 
+      {collecting && !stalled ? (
+        <Card>
+          <Note text="폰이 위키독스에서 페이지를 받아 서버로 보내는 중입니다. 이 앱을 닫지 말고 켜 두세요. (다 받으면 서버가 PDF로 만듭니다)" />
+        </Card>
+      ) : null}
+      {stalled ? (
+        <Card tone="err">
+          <Note tone="err" text="페이지를 받던 중 앱이 멈춰서 이어 갈 수 없습니다. 처음부터 다시 시작해 주세요." />
+          <Btn title="설정으로 돌아가기" onPress={onReset} />
+        </Card>
+      ) : null}
+
       {job && job.logs.length ? (
         <Card>
           <Text style={{ color: C.sub, fontWeight: '700', marginBottom: 6 }}>최근 기록</Text>
@@ -145,13 +161,14 @@ export function ProgressScreen({
             kind="danger"
             onPress={async () => {
               try {
+                stopRelay(jobId);
                 await api.cancelJob(jobId);
               } catch {
                 /* 다음 조회에서 상태가 바뀜 */
               }
             }}
           />
-          <Btn title="나중에 보기 (서버는 계속 작업합니다)" kind="ghost" onPress={onLeave} />
+          <Btn title={collecting ? '나중에 보기 (앱을 닫으면 받기가 멈춥니다)' : '나중에 보기 (서버는 계속 작업합니다)'} kind="ghost" onPress={onLeave} />
         </View>
       ) : null}
     </ScrollView>

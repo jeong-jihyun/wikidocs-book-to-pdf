@@ -69,6 +69,7 @@ class JobConfig(BaseModel):
     delay_sec: float = Field(1.0, ge=0, le=30, description="페이지 요청 사이 대기(초)")
     include_toc: bool = True
     include_images: bool = True
+    relay: bool = Field(False, description="True = 폰이 위키독스 페이지를 받아 서버로 보냄(서버 접속이 차단된 경우)")
 
     @field_validator("book_url")
     @classmethod

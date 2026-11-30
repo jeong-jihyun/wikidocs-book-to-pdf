@@ -58,6 +58,10 @@ class Job:
     finished: float = 0.0
     cancel: threading.Event = field(default_factory=threading.Event)
     drive: dict = field(default_factory=lambda: {"status": "idle"})
+    # 폰이 대신 받아 보내는 방식(relay)일 때 쓰는 보관함
+    toc_html: str = ""
+    pages: dict = field(default_factory=dict)  # 문서 id -> (본문 html, 실패 사유)
+    lock: threading.Lock = field(default_factory=threading.Lock)
 
     def log(self, text: str) -> None:
         self.logs.append(time.strftime("%H:%M:%S ") + text)
@@ -88,6 +92,28 @@ class Job:
         return d
 
 
+class RelayClient:
+    """위키독스 대신, 폰이 보내 준 페이지를 돌려주는 클라이언트(서버는 위키독스에 접속하지 않음)."""
+
+    def __init__(self, job: "Job"):
+        self.job = job
+
+    def get_html(self, url: str) -> str:
+        self.job.check_cancel()
+        key = url.rstrip("/")
+        if key == self.job.cfg.book_url:
+            if not self.job.toc_html:
+                raise CrawlError("폰이 책 목차를 보내지 않았습니다.")
+            return self.job.toc_html
+        entry = self.job.pages.get(key.rsplit("/", 1)[-1])
+        if entry is None:
+            raise CrawlError("폰이 이 페이지를 보내지 않았습니다.")
+        html, err = entry
+        if err:
+            raise CrawlError(err)
+        return html
+
+
 def _crumb(item: TocItem, by_id: dict[str, TocItem]) -> str:
     chain, cur, guard = [], item, 0
     while cur.parent_id and cur.parent_id in by_id and guard < 6:
@@ -104,7 +130,7 @@ def run_job(job: Job) -> None:
     job.status = "running"
     try:
         delay = max(cfg.delay_sec, settings.min_delay_sec)
-        client = WikiClient(wikidocs_base(), delay, job.check_cancel)
+        client = RelayClient(job) if cfg.relay else WikiClient(wikidocs_base(), delay, job.check_cancel)
 
         # ── 목차
         job.phase, job.message = "toc", "책 목차를 읽고 있습니다"
@@ -217,13 +243,20 @@ class JobManager:
     def submit(self, cfg: JobConfig) -> Job:
         self.purge()
         with self.lock:
-            active = [j for j in self.jobs.values() if j.status in ("queued", "running")]
+            active = [j for j in self.jobs.values() if j.status in ("queued", "running", "collecting")]
             if len(active) >= self.MAX_ACTIVE:
                 raise CrawlError("진행 중인 작업이 너무 많습니다. 잠시 뒤에 다시 시도해 주세요.")
             job = Job(id=uuid.uuid4().hex[:12], cfg=cfg)
             self.jobs[job.id] = job
-        self.pool.submit(run_job, job)
+        if cfg.relay:  # 폰이 페이지를 다 보낸 뒤 /relay/finish 에서 시작
+            job.status, job.phase, job.message = "collecting", "toc", "폰에서 책 목차를 받는 중"
+        else:
+            self.pool.submit(run_job, job)
         return job
+
+    def start(self, job: Job) -> None:
+        job.status = "queued"
+        self.pool.submit(run_job, job)
 
     def get(self, job_id: str) -> Optional[Job]:
         return self.jobs.get(job_id)
@@ -233,7 +266,10 @@ class JobManager:
         limit = settings.job_ttl_hours * 3600
         now = time.time()
         with self.lock:
-            for jid in [j.id for j in self.jobs.values() if j.finished and now - j.finished > limit]:
+            stale = [j.id for j in self.jobs.values()
+                     if (j.finished and now - j.finished > limit)
+                     or (j.status == "collecting" and now - j.created > limit)]
+            for jid in stale:
                 shutil.rmtree(os.path.join(settings.work_dir, jid), ignore_errors=True)
                 del self.jobs[jid]
 

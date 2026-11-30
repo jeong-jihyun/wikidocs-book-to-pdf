@@ -1,0 +1,90 @@
+// 위키독스 페이지를 받아 오는 '보이지 않는 웹뷰'. 앱 맨 위에 한 번만 붙여 둡니다.
+// 위키독스는 서버(클라우드) 주소의 요청을 막으므로, 폰의 진짜 브라우저 화면(웹뷰)으로 열어서 내용을 읽습니다.
+import React, { useEffect, useRef, useState } from 'react';
+import { View } from 'react-native';
+import { WebView } from 'react-native-webview';
+import { buildExtractScript, setWikiLoader, WikiFetchError } from './relay';
+
+type Pending = {
+  resolve: (html: string) => void;
+  reject: (e: WikiFetchError) => void;
+  timer: ReturnType<typeof setTimeout>;
+};
+type Req = { n: number; uri: string; asText: boolean };
+
+const ALLOWED_HOST = 'wikidocs.net';
+
+export function WikiWebViewHost() {
+  const [req, setReq] = useState<Req | null>(null);
+  const pending = useRef<Pending | null>(null);
+  const counter = useRef(0);
+
+  const settle = (fn: (p: Pending) => void) => {
+    const p = pending.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    pending.current = null;
+    fn(p);
+    setReq(null); // 웹뷰를 비워 다음 페이지를 새로 엶
+  };
+
+  useEffect(() => {
+    setWikiLoader(
+      (url, asText = false) =>
+        new Promise<string>((resolve, reject) => {
+          if (pending.current) return reject(new WikiFetchError(0, '이전 페이지를 아직 받는 중입니다.'));
+          const timer = setTimeout(
+            () => settle((p) => p.reject(new WikiFetchError(0, '페이지를 받는 시간이 너무 오래 걸립니다.'))),
+            40000,
+          );
+          pending.current = { resolve, reject, timer };
+          setReq({ n: ++counter.current, uri: url, asText });
+        }),
+    );
+    return () => setWikiLoader(null);
+  }, []);
+
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', width: 2, height: 2, opacity: 0.01, left: 0, top: 0 }}>
+      {req ? (
+        <WebView
+          key={req.n}
+          source={{ uri: req.uri }}
+          injectedJavaScript={buildExtractScript(req.asText)}
+          javaScriptEnabled
+          domStorageEnabled
+          originWhitelist={['https://*']}
+          // 위키독스 밖으로 가는 이동(광고·팝업 등)은 막음
+          onShouldStartLoadWithRequest={(r) => {
+            try {
+              return new URL(r.url).hostname === ALLOWED_HOST;
+            } catch {
+              return false;
+            }
+          }}
+          onHttpError={(e) => {
+            const code = e.nativeEvent.statusCode;
+            const msg =
+              code === 404
+                ? '페이지를 찾을 수 없습니다(404).'
+                : code === 401 || code === 403
+                  ? `접근이 거부되었습니다(${code}). 로그인이 필요한 책이거나 위키독스가 접속을 막았습니다.`
+                  : `위키독스 응답 ${code}`;
+            settle((p) => p.reject(new WikiFetchError(code, msg)));
+          }}
+          onError={() =>
+            settle((p) => p.reject(new WikiFetchError(0, '위키독스에 접속하지 못했습니다. 폰의 인터넷 연결을 확인해 주세요.')))
+          }
+          onMessage={(e) => {
+            try {
+              const d = JSON.parse(e.nativeEvent.data);
+              if (typeof d.html === 'string') settle((p) => p.resolve(d.html));
+            } catch {
+              /* 알 수 없는 메시지는 무시 */
+            }
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}

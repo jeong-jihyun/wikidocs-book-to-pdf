@@ -12,7 +12,7 @@ export type DriveState = {
 };
 export type JobStatus = {
   id: string;
-  status: 'queued' | 'running' | 'done' | 'error' | 'cancelled';
+  status: 'collecting' | 'queued' | 'running' | 'done' | 'error' | 'cancelled';
   phase: Phase;
   phase_label: string;
   done: number;
@@ -33,6 +33,7 @@ export type JobConfig = {
   delay_sec: number;
   include_toc: boolean;
   include_images: boolean;
+  relay?: boolean; // true = 폰이 위키독스 페이지를 받아 서버로 보냄
 };
 export type Folder = { id: string; name: string };
 export type FolderList = { id: string; name: string; folders: Folder[] };
@@ -115,6 +116,21 @@ export class Api {
   // 2~4단계: 설정값을 보내 변환을 시작하고, 진행 상황을 읽음
   createJob(cfg: JobConfig) {
     return this.req<{ id: string }>('/jobs', { method: 'POST', body: cfg, timeout: 70000 });
+  }
+  // 폰이 위키독스에서 받은 페이지를 서버로 전달 (서버가 위키독스에 직접 접속하지 못할 때)
+  relayToc(id: string, html: string) {
+    return this.req<{ title: string; items: { id: string; title: string; url: string }[] }>(
+      `/jobs/${id}/relay/toc`, { method: 'POST', body: { html }, timeout: 60000 });
+  }
+  relayPage(id: string, pageId: string, html: string, error = '') {
+    return this.req<{ ok: boolean }>(`/jobs/${id}/relay/page`, {
+      method: 'POST', body: { id: pageId, html, error }, timeout: 60000 });
+  }
+  relayFinish(id: string) {
+    return this.req<{ ok: boolean }>(`/jobs/${id}/relay/finish`, { method: 'POST', timeout: 60000 });
+  }
+  relayAbort(id: string, message: string) {
+    return this.req<{ ok: boolean }>(`/jobs/${id}/relay/abort`, { method: 'POST', body: { message }, timeout: 30000 });
   }
   getJob(id: string) {
     return this.req<JobStatus>(`/jobs/${id}`);

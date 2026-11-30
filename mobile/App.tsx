@@ -1,8 +1,9 @@
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Api, JobStatus } from './src/api';
+import { WikiWebViewHost } from './src/WikiWebView';
 import { ProgressScreen } from './src/screens/ProgressScreen';
 import { ResultScreen } from './src/screens/ResultScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
@@ -93,6 +94,8 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
+      {/* 위키독스 페이지를 받아 오는 보이지 않는 웹뷰(앱에서만 사용) */}
+      {Platform.OS !== 'web' ? <WikiWebViewHost /> : null}
       {/* 웹: 넓은 화면에서는 가운데 폰 폭으로 보여 줌 */}
       <View style={{ flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center', backgroundColor: C.bg }}>
       {screen === 'loading' ? (

@@ -269,3 +269,50 @@ def test_cors_preflight_allows_web_app():
     assert r.status_code == 200
     assert r.headers["access-control-allow-origin"] == "*"
     assert "x-api-key" in r.headers["access-control-allow-headers"].lower()
+
+
+def test_relay_job_phone_sends_pages(client, env):
+    """서버가 위키독스에 접속하지 않고, 폰이 보내 준 페이지로 PDF 를 만든다."""
+    mock.Handler.hits.clear()
+    r = client.post("/jobs", headers=KEY, json={"book_url": f"{env}/book/9999", "relay": True, "include_images": False})
+    jid = r.json()["id"]
+    assert client.get(f"/jobs/{jid}", headers=KEY).json()["status"] == "collecting"
+    # 목차 전에 끝내기 → 거부
+    assert client.post(f"/jobs/{jid}/relay/finish", headers=KEY).status_code == 400
+    # 엉터리 목차 → 거부
+    assert client.post(f"/jobs/{jid}/relay/toc", headers=KEY, json={"html": "<html></html>"}).status_code == 400
+    t = client.post(f"/jobs/{jid}/relay/toc", headers=KEY, json={"html": mock.toc_html()})
+    assert t.status_code == 200
+    items = t.json()["items"]
+    assert len(items) >= 3
+    for it in items:
+        assert client.post(f"/jobs/{jid}/relay/page", headers=KEY, json={"id": it["id"], "html": mock.page_html(it["id"])}).status_code == 200
+    st = client.get(f"/jobs/{jid}", headers=KEY).json()
+    assert st["done"] == len(items) and st["status"] == "collecting"
+    assert client.post(f"/jobs/{jid}/relay/page", headers=KEY, json={"id": "abc", "html": "x"}).status_code == 400
+    assert client.post(f"/jobs/{jid}/relay/finish", headers=KEY).status_code == 200
+    j = wait_done(client, jid)
+    assert j["status"] == "done", j
+    assert j["pdf"]["pages"] >= len(items)
+    assert mock.Handler.hits == []  # 서버는 위키독스에 한 번도 접속하지 않음
+    # 끝난 뒤에는 더 못 보냄
+    assert client.post(f"/jobs/{jid}/relay/page", headers=KEY, json={"id": "1", "html": "x"}).status_code == 409
+
+
+def test_relay_missing_page_and_cancel(client, env):
+    r = client.post("/jobs", headers=KEY, json={"book_url": f"{env}/book/9999", "relay": True, "include_images": False})
+    jid = r.json()["id"]
+    items = client.post(f"/jobs/{jid}/relay/toc", headers=KEY, json={"html": mock.toc_html()}).json()["items"]
+    # 첫 장만 보내고 마무리 → 나머지는 '실패 안내'로 들어가 PDF 는 완성(연속 5개 미만)
+    first = items[0]
+    client.post(f"/jobs/{jid}/relay/page", headers=KEY, json={"id": first["id"], "html": mock.page_html(first["id"])})
+    client.post(f"/jobs/{jid}/relay/page", headers=KEY, json={"id": items[1]["id"], "error": "접근이 거부되었습니다(403)."})
+    client.post(f"/jobs/{jid}/relay/finish", headers=KEY)
+    j = wait_done(client, jid)
+    assert j["failed_count"] >= 1
+    # 취소
+    r2 = client.post("/jobs", headers=KEY, json={"book_url": f"{env}/book/9999", "relay": True})
+    j2 = r2.json()["id"]
+    assert client.delete(f"/jobs/{j2}", headers=KEY).status_code == 200
+    assert client.get(f"/jobs/{j2}", headers=KEY).json()["status"] == "cancelled"
+    assert client.post(f"/jobs/{j2}/relay/toc", headers=KEY, json={"html": mock.toc_html()}).status_code == 409

@@ -20,14 +20,15 @@ import os
 import secrets
 import shutil
 import threading
+import time
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-from .step2_config import VERSION, JobConfig, settings
-from .step3_crawler import CrawlError
+from .step2_config import VERSION, JobConfig, settings, wikidocs_base
+from .step3_crawler import CrawlError, parse_toc
 from .step4_runner import manager
 from .step6_drive import DriveError, google
 
@@ -81,6 +82,80 @@ def _job(job_id: str):
     return job
 
 
+class RelayToc(BaseModel):
+    html: str
+
+
+class RelayPage(BaseModel):
+    id: str
+    html: str = ""
+    error: str = ""
+
+
+_MAX_RELAY_HTML = 4 * 1024 * 1024
+
+
+def _relay_job(job_id: str):
+    job = _job(job_id)
+    if not job.cfg.relay:
+        raise HTTPException(400, "폰 전송 방식으로 만든 작업이 아닙니다.")
+    if job.status != "collecting":
+        raise HTTPException(409, "이 작업은 이미 수집이 끝났거나 취소되었습니다.")
+    return job
+
+
+@app.post("/jobs/{job_id}/relay/toc", dependencies=[Depends(require_key)])
+def relay_toc(job_id: str, body: RelayToc):
+    job = _relay_job(job_id)
+    if len(body.html) > _MAX_RELAY_HTML:
+        raise HTTPException(413, "목차 페이지가 너무 큽니다.")
+    title, items = parse_toc(body.html, wikidocs_base())
+    if not items:
+        raise HTTPException(400, "목차를 찾지 못했습니다. 공개된 책 주소가 맞는지, 폰에서 책 페이지가 열리는지 확인해 주세요.")
+    if job.cfg.max_pages:
+        items = items[: job.cfg.max_pages]
+    job.toc_html, job.book_title, job.total, job.done = body.html, title, len(items), 0
+    job.phase, job.message = "crawl", "폰에서 페이지를 받는 중"
+    job.log(f"책 '{title}' — 문서 {len(items)}개 (폰이 받아서 전달)")
+    return {"title": title, "items": [{"id": it.id, "title": it.title, "url": it.url} for it in items]}
+
+
+@app.post("/jobs/{job_id}/relay/page", dependencies=[Depends(require_key)])
+def relay_page(job_id: str, body: RelayPage):
+    job = _relay_job(job_id)
+    if not body.id.isdigit():
+        raise HTTPException(400, "문서 번호가 올바르지 않습니다.")
+    if len(body.html) > _MAX_RELAY_HTML:
+        raise HTTPException(413, "페이지가 너무 큽니다.")
+    with job.lock:
+        job.pages[body.id] = (body.html, body.error[:200])
+        job.done = len(job.pages)
+    job.message = f"폰에서 받는 중 ({job.done}/{job.total})"
+    return {"ok": True, "received": job.done}
+
+
+class RelayAbort(BaseModel):
+    message: str = "폰에서 페이지를 받지 못했습니다."
+
+
+@app.post("/jobs/{job_id}/relay/abort", dependencies=[Depends(require_key)])
+def relay_abort(job_id: str, body: RelayAbort):
+    """폰이 위키독스에서 받기에 실패했을 때, 이유를 화면에 보여 주며 작업을 멈춥니다."""
+    job = _relay_job(job_id)
+    job.status, job.message, job.finished = "error", body.message[:300], time.time()
+    job.log("오류: " + job.message)
+    return {"ok": True}
+
+
+@app.post("/jobs/{job_id}/relay/finish", dependencies=[Depends(require_key)])
+def relay_finish(job_id: str):
+    job = _relay_job(job_id)
+    if not job.toc_html:
+        raise HTTPException(400, "목차가 아직 전달되지 않았습니다.")
+    manager.start(job)
+    return {"ok": True}
+
+
 @app.get("/jobs/{job_id}", dependencies=[Depends(require_key)])
 def job_status(job_id: str):
     return _job(job_id).to_public()
@@ -97,6 +172,10 @@ def job_pdf(job_id: str):
 @app.delete("/jobs/{job_id}", dependencies=[Depends(require_key)])
 def job_cancel(job_id: str):
     job = _job(job_id)
+    if job.status == "collecting":
+        job.cancel.set()
+        job.status, job.message, job.finished = "cancelled", "사용자가 취소했습니다", time.time()
+        return {"ok": True, "cancelling": True}
     if job.status in ("queued", "running"):
         job.cancel.set()
         return {"ok": True, "cancelling": True}

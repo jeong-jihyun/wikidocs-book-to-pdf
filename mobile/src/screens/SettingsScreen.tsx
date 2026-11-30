@@ -1,4 +1,5 @@
 // 2단계: 설정값 입력 (서버 연결, 책 주소, 옵션) + 6단계 준비(구글 로그인, 드라이브 폴더 지정)
+import { runRelay } from '../relay';
 import * as WebBrowser from 'expo-web-browser';
 import React, { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
@@ -125,10 +126,13 @@ export function SettingsScreen({
       delay_sec: cfg.delay,
       include_toc: settings.includeToc,
       include_images: settings.includeImages,
+      // 앱(폰)은 위키독스를 폰의 인터넷으로 직접 받아 서버로 보냅니다. (서버 주소는 위키독스가 막음)
+      relay: Platform.OS !== 'web',
     };
     setStarting(true);
     try {
       const { id } = await api.createJob(body);
+      if (body.relay) void runRelay(api, id, body.book_url, cfg.delay);
       onStarted(id);
     } catch (e: any) {
       setStartMsg({ tone: 'err', text: e?.message ?? '시작하지 못했습니다.' });
