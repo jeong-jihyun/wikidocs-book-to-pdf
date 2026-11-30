@@ -1,0 +1,12 @@
+name: probe-wikidocs
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 위키독스 접속 시험 (응답 코드만 출력)
+        run: |
+          for u in https://wikidocs.net/book/17550 https://wikidocs.net/333462; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -m 20 -A "Mozilla/5.0" "$u")
+            echo "$u -> $code"
+          done
