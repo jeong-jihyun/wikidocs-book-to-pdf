@@ -93,6 +93,8 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
+      {/* 웹: 넓은 화면에서는 가운데 폰 폭으로 보여 줌 */}
+      <View style={{ flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center', backgroundColor: C.bg }}>
       {screen === 'loading' ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg }}>
           <ActivityIndicator size="large" color={C.primary} />
@@ -130,6 +132,7 @@ export default function App() {
           onSettings={() => setScreen('settings')}
         />
       ) : null}
+      </View>
     </SafeAreaProvider>
   );
 }

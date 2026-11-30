@@ -1,7 +1,7 @@
 // 5단계: PDF 받기·열기 / 6단계: 구글 드라이브에 저장
 import * as Sharing from 'expo-sharing';
 import React, { useEffect, useState } from 'react';
-import { Linking, ScrollView, Text } from 'react-native';
+import { Linking, ScrollView, Text, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Api, JobStatus } from '../api';
 import { Settings } from '../storage';
@@ -58,6 +58,16 @@ export function ResultScreen({
           setDlPct(t > 0 ? w / t : 0),
         );
         setLocalUri(uri);
+      }
+      if (Platform.OS === 'web') {
+        const [url, name] = uri.split('#');
+        const el = document.createElement('a');
+        el.href = url;
+        el.download = decodeURIComponent(name || 'wikidocs.pdf');
+        document.body.appendChild(el);
+        el.click();
+        el.remove();
+        return;
       }
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'PDF 열기 또는 공유' });

@@ -1,4 +1,5 @@
 // 서버와 주고받는 모든 통신이 이 파일에 모여 있습니다.
+import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 
 export type Phase = 'queued' | 'toc' | 'crawl' | 'render' | 'merge' | 'done';
@@ -130,6 +131,26 @@ export class Api {
   ): Promise<string> {
     const ascii = fileName.replace(/[^\w.\-]+/g, '_');
     const safe = /^_*\.pdf$/i.test(ascii) || !ascii ? `wikidocs_${id}.pdf` : ascii;
+    if (Platform.OS === 'web') {
+      // 웹: 파일 시스템이 없으므로 받은 내용을 메모리(blob)에 두고 브라우저 다운로드로 넘김
+      const res = await fetch(`${this.base}/jobs/${id}/pdf`, { headers: { 'X-API-Key': this.key } });
+      if (!res.ok) throw new ApiError(res.status, 'PDF 를 내려받지 못했습니다. 다시 시도해 주세요.');
+      const total = Number(res.headers.get('content-length') || 0);
+      const reader = res.body?.getReader();
+      const chunks: Uint8Array[] = [];
+      let got = 0;
+      if (reader) {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) { chunks.push(value); got += value.length; onProgress(got, total); }
+        }
+      } else {
+        chunks.push(new Uint8Array(await res.arrayBuffer()));
+      }
+      const blob = new Blob(chunks as BlobPart[], { type: 'application/pdf' });
+      return URL.createObjectURL(blob) + '#' + encodeURIComponent(safe);
+    }
     const dest = (FileSystem.cacheDirectory ?? '') + safe;
     const task = FileSystem.createDownloadResumable(
       `${this.base}/jobs/${id}/pdf`,

@@ -251,3 +251,21 @@ def test_google_flow(client, tmp_path, monkeypatch):
     assert st["status"] == "done" and st["file_id"] == "file9", st
     init = [c for c in calls if c[0] == "POST" and c[1] == d.UPLOAD][-1][2]
     assert init["json"]["parents"] == ["f2"] and init["json"]["name"] == j["output_name"]
+
+
+def test_cors_preflight_allows_web_app():
+    """웹 앱(브라우저)이 X-API-Key 헤더를 붙여 부를 수 있어야 한다."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    r = TestClient(app).options(
+        "/jobs",
+        headers={
+            "Origin": "https://example.vercel.app",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "x-api-key,content-type",
+        },
+    )
+    assert r.status_code == 200
+    assert r.headers["access-control-allow-origin"] == "*"
+    assert "x-api-key" in r.headers["access-control-allow-headers"].lower()

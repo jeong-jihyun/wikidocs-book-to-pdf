@@ -62,12 +62,21 @@ export function SettingsScreen({
     setLoggingIn(true);
     setDriveMsg(null);
     try {
+      const isWeb = Platform.OS === 'web';
+      // 웹: 팝업 차단을 피하려고 눌린 즉시 빈 창을 먼저 열고, 주소는 나중에 채움
+      const popup: any = isWeb ? window.open('', '_blank') : null;
       const { session_id, url } = await api.googleStart();
-      await WebBrowser.openAuthSessionAsync(url, 'wikidocs2pdf://auth');
-      // 브라우저 창을 닫은 뒤, 서버가 로그인을 확인했는지 잠깐 기다리며 확인
-      for (let i = 0; i < 8; i++) {
+      if (isWeb) {
+        if (popup) popup.location.href = url;
+        else window.open(url, '_blank');
+      } else {
+        await WebBrowser.openAuthSessionAsync(url, 'wikidocs2pdf://auth');
+      }
+      // 브라우저 창을 닫은 뒤(웹은 로그인이 끝날 때까지), 서버가 로그인을 확인했는지 기다리며 확인
+      for (let i = 0; i < (isWeb ? 120 : 8); i++) {
         const info = await api.googleSession(session_id);
         if (info.signed_in) {
+          try { popup?.close(); } catch {}
           update({ googleSession: session_id, googleEmail: info.email || '로그인됨', driveFolderId: '', driveFolderName: '' });
           setDriveMsg({ tone: 'ok', text: '구글 로그인이 완료되었습니다. 이제 저장할 폴더를 골라 주세요.' });
           return;

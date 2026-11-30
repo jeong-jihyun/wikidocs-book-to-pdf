@@ -22,6 +22,7 @@ import shutil
 import threading
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
@@ -31,6 +32,18 @@ from .step4_runner import manager
 from .step6_drive import DriveError, google
 
 app = FastAPI(title="wikidocs-book-to-pdf", version=VERSION)
+
+# 웹 앱(브라우저)이 다른 주소에서 이 서버를 부를 수 있게 허용. 쿠키는 쓰지 않고 X-API-Key 로만 인증하므로 * 여도 안전합니다.
+# 특정 주소만 허용하려면 환경변수 CORS_ORIGINS="https://내앱.vercel.app" (쉼표로 여러 개) 로 지정하세요.
+_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["X-API-Key", "Content-Type"],
+    expose_headers=["Content-Disposition", "Content-Length"],
+)
 
 
 def require_key(x_api_key: str = Header(default="")) -> None:
