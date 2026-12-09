@@ -104,6 +104,16 @@ def _relay_job(job_id: str):
     return job
 
 
+@app.get("/relay/pending", dependencies=[Depends(require_key)])
+def relay_pending():
+    """웹 북마크릿이 '지금 받아 줄 책'을 찾는 데 쓰는 주소. 수집 대기 중인 가장 최근 작업을 알려 줍니다."""
+    waiting = [j for j in manager.jobs.values() if j.status == "collecting" and j.cfg.relay and not j.toc_html]
+    if not waiting:
+        raise HTTPException(404, "수집을 기다리는 작업이 없습니다. 웹 화면에서 먼저 '변환 시작'을 눌러 주세요.")
+    job = max(waiting, key=lambda j: j.created)
+    return {"id": job.id, "book_url": job.cfg.book_url, "delay_sec": job.cfg.delay_sec}
+
+
 @app.post("/jobs/{job_id}/relay/toc", dependencies=[Depends(require_key)])
 def relay_toc(job_id: str, body: RelayToc):
     job = _relay_job(job_id)

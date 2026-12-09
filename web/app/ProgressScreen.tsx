@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Api, ApiError, JobStatus } from '@/lib/api';
 import { Bar, Btn, Card, Note, StepBadge } from './ui';
+import { CollectGuide } from './CollectGuide';
 
 // 단계별로 전체 막대에서 차지하는 구간 (수집이 오래 걸리므로 가장 넓게)
 const RANGE: Record<string, [number, number]> = {
@@ -75,6 +76,7 @@ export function ProgressScreen({ api, jobId, onDone, onLeave, onReset }: {
         )}
       </Card>
 
+      {job && job.status === 'collecting' && job.total === 0 ? <CollectGuide server={api.base} apiKey={api.key} /> : null}
       {warn ? <Card tone="warn"><Note text={warn} tone="warn" /></Card> : null}
       {job && job.failed_count > 0 && !finished ? (
         <Card tone="warn"><Note tone="warn" text={`불러오지 못한 페이지 ${job.failed_count}개 (PDF 에는 안내 문구로 들어갑니다)`} /></Card>

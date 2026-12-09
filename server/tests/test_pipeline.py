@@ -316,3 +316,19 @@ def test_relay_missing_page_and_cancel(client, env):
     assert client.delete(f"/jobs/{j2}", headers=KEY).status_code == 200
     assert client.get(f"/jobs/{j2}", headers=KEY).json()["status"] == "cancelled"
     assert client.post(f"/jobs/{j2}/relay/toc", headers=KEY, json={"html": mock.toc_html()}).status_code == 409
+
+
+def test_relay_pending_for_web_bookmarklet(client, env):
+    """웹 북마크릿이 수집을 기다리는 가장 최근 작업을 찾는다."""
+    # 이전 시험에서 남은 대기 작업 정리
+    for j in list(__import__("app.main", fromlist=["manager"]).manager.jobs.values()):
+        if j.status == "collecting":
+            client.delete(f"/jobs/{j.id}", headers=KEY)
+    assert client.get("/relay/pending", headers=KEY).status_code == 404
+    jid = client.post("/jobs", headers=KEY, json={"book_url": f"{env}/book/9999", "relay": True}).json()["id"]
+    p = client.get("/relay/pending", headers=KEY)
+    assert p.status_code == 200 and p.json()["id"] == jid and p.json()["book_url"].endswith("/book/9999")
+    # 목차를 받은 작업은 더 이상 '대기'가 아님
+    client.post(f"/jobs/{jid}/relay/toc", headers=KEY, json={"html": mock.toc_html()})
+    assert client.get("/relay/pending", headers=KEY).status_code == 404
+    assert client.get("/relay/pending").status_code in (401, 403)

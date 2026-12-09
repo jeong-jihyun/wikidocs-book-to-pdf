@@ -87,6 +87,7 @@ export function SettingsScreen({ settings, update, api, activeJobId, onStarted, 
       output_name: settings.outputName.trim() || 'wikidocs_book.pdf',
       max_pages: cfg.maxPages, delay_sec: cfg.delay,
       include_toc: settings.includeToc, include_images: settings.includeImages,
+      relay: true, // 위키독스가 서버 주소를 막아서, 내 브라우저(북마크릿)가 받아 서버로 보냅니다
     };
     setStarting(true);
     try {

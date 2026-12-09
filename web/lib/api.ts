@@ -3,7 +3,7 @@ export type Phase = 'queued' | 'toc' | 'crawl' | 'render' | 'merge' | 'done';
 export type DriveState = { status: 'idle' | 'uploading' | 'done' | 'error'; message?: string; link?: string; file_id?: string; name?: string };
 export type JobStatus = {
   id: string;
-  status: 'queued' | 'running' | 'done' | 'error' | 'cancelled';
+  status: 'queued' | 'collecting' | 'running' | 'done' | 'error' | 'cancelled';
   phase: Phase;
   phase_label: string;
   done: number;
@@ -17,7 +17,7 @@ export type JobStatus = {
   drive: DriveState;
   pdf?: { name: string; size: number; pages: number };
 };
-export type JobConfig = { book_url: string; output_name: string; max_pages: number; delay_sec: number; include_toc: boolean; include_images: boolean };
+export type JobConfig = { book_url: string; output_name: string; max_pages: number; delay_sec: number; include_toc: boolean; include_images: boolean; relay?: boolean };
 export type Folder = { id: string; name: string };
 export type FolderList = { id: string; name: string; folders: Folder[] };
 
