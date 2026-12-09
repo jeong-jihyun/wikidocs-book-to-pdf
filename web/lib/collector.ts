@@ -6,13 +6,19 @@
 const COLLECTOR = `(async function(){
   var S = __SERVER__, K = __KEY__;
   if (window.__wdCollecting) return;
-  if (location.hostname !== 'wikidocs.net') { alert('위키독스(wikidocs.net) 책 페이지에서 눌러 주세요.'); return; }
   window.__wdCollecting = true;
   var box = document.createElement('div');
   box.style.cssText = 'position:fixed;z-index:2147483647;left:12px;right:12px;bottom:12px;max-width:420px;margin:auto;background:#fff;color:#111;border:2px solid #1d63ed;border-radius:14px;padding:14px 16px;font:15px/1.5 sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.25)';
   document.body.appendChild(box);
   var say = function(t, c){ box.innerHTML = '<b style="color:#1d63ed">위키독스 → PDF</b><br>' + t; if (c) box.style.borderColor = c; };
   var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+  if (location.hostname !== 'wikidocs.net') {
+    // 다른 사이트에서 누른 경우: 경고창 대신 안내 상자와 '책 열기' 버튼을 보여 줍니다.
+    box.style.borderColor = '#e08a00';
+    box.innerHTML = '<b style="color:#1d63ed">위키독스 → PDF</b><br>이 북마크는 <b>위키독스 책 페이지</b>에서 눌러야 합니다.<br><a href="https://wikidocs.net/" target="_blank" rel="noopener" style="display:inline-block;margin:8px 8px 0 0;background:#1d63ed;color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;font-weight:700">위키독스 열기</a><button id="wd-close" style="margin-top:8px;padding:8px 14px;border-radius:8px;border:1px solid #ccc;background:#fff">닫기</button>';
+    document.getElementById('wd-close').onclick = function(){ box.remove(); window.__wdCollecting = false; };
+    return;
+  }
   async function api(path, method, body){
     var res = await fetch(S + path, { method: method || 'GET', headers: { 'X-API-Key': K, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     var txt = await res.text(), data = null;
