@@ -28,7 +28,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
 from .step2_config import VERSION, JobConfig, settings, wikidocs_base
-from .step3_crawler import CrawlError, parse_toc
+from .step3_crawler import CrawlError, parse_toc, split_items
 from .step4_runner import manager
 from .step6_drive import DriveError, google
 
@@ -122,10 +122,14 @@ def relay_toc(job_id: str, body: RelayToc):
     title, items = parse_toc(body.html, wikidocs_base())
     if not items:
         raise HTTPException(400, "목차를 찾지 못했습니다. 공개된 책 주소가 맞는지, 폰에서 책 페이지가 열리는지 확인해 주세요.")
+    all_items = items
+    items, skipped = split_items(items)
     if job.cfg.max_pages:
         items = items[: job.cfg.max_pages]
     job.toc_html, job.book_title, job.total, job.done = body.html, title, len(items), 0
-    job.toc_items = [{"id": it.id, "title": it.title, "depth": it.depth} for it in items]
+    job.toc_items = [{"id": it.id, "title": it.title, "depth": it.depth} for it in all_items]
+    for sk in skipped:
+        job.item_state[sk.id] = "s"
     job.phase, job.message = "crawl", "폰에서 페이지를 받는 중"
     job.log(f"책 '{title}' — 문서 {len(items)}개 (폰이 받아서 전달)")
     return {"title": title, "items": [{"id": it.id, "title": it.title, "url": it.url} for it in items]}

@@ -11,6 +11,7 @@ const MARK: Record<string, { ch: string; color: string; bg: string }> = {
   f: { ch: '✕', color: C.err, bg: C.errBg },
   w: { ch: '●', color: C.primary, bg: '#e8effa' },
   p: { ch: '○', color: '#9aa5b1', bg: 'transparent' },
+  s: { ch: '–', color: '#9aa5b1', bg: 'transparent' },
 };
 
 export function TocScreen({
@@ -80,8 +81,8 @@ export function TocScreen({
 
   const codes = job?.item_codes ?? '';
   const count = (c: string) => codes.split(c).length - 1;
-  const ok = count('o'), bad = count('f'), working = count('w'), wait = count('p');
-  const total = codes.length;
+  const ok = count('o'), bad = count('f'), working = count('w'), wait = count('p'), skip = count('s');
+  const total = codes.length - skip;
   const pct = total ? (ok + bad) / total : 0;
   const workIdx = codes.indexOf('w');
   const ended = job && (job.status === 'error' || job.status === 'cancelled');
@@ -147,10 +148,12 @@ export function TocScreen({
             }}
           >
             <Text style={{ width: 24, color: m.color, fontWeight: '800', fontSize: 16 }}>{m.ch}</Text>
-            <Text style={{ flex: 1, color: codes[index] === 'p' ? C.sub : C.ink, fontSize: 14 }} numberOfLines={1}>
+            <Text style={{ flex: 1, color: (codes[index] === 'p' || codes[index] === 's') ? C.sub : C.ink, fontSize: 14 }} numberOfLines={1}>
               {item.title}
             </Text>
             {codes[index] === 'w' ? <Text style={{ color: C.primary, fontSize: 12, fontWeight: '700' }}>받는 중</Text> : null}
+            {codes[index] === 's' ? <Text style={{ color: C.sub, fontSize: 12, fontWeight: '700' }}>자동 제외</Text> : null}
+            {codes[index] === 's' ? <Text style={{ color: C.sub, fontSize: 12, fontWeight: '700' }}>자동 제외</Text> : null}
             {codes[index] === 'f' ? <Text style={{ color: C.err, fontSize: 12, fontWeight: '700' }}>실패</Text> : null}
           </View>
         );

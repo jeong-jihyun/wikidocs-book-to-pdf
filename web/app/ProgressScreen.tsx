@@ -73,7 +73,7 @@ export function ProgressScreen({ api, jobId, onDone, onLeave, onReset, onOpenToc
             <div style={{ marginTop: 8, fontSize: 15 }}>{Math.round(pct * 100)}%{job.total ? `  ·  ${job.done} / ${job.total}` : ''}</div>
             {job.item_codes ? (
               <div style={{ marginTop: 6, fontSize: 14 }}>
-                목차 {job.item_codes.length}개 중 <span style={{ color: 'var(--ok)' }}>받음 {job.item_codes.split('o').length - 1}</span> · <span style={{ color: 'var(--err)' }}>실패 {job.item_codes.split('f').length - 1}</span>
+                목차 {job.item_codes.length - (job.item_codes.split('s').length - 1)}개 중 <span style={{ color: 'var(--ok)' }}>받음 {job.item_codes.split('o').length - 1}</span> · <span style={{ color: 'var(--err)' }}>실패 {job.item_codes.split('f').length - 1}</span>
               </div>
             ) : null}
             {!finished ? <div className="note" style={{ marginTop: 4 }}>{job.message}</div> : null}

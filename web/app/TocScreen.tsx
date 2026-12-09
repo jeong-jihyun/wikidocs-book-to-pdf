@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Api, JobStatus, TocItem } from '@/lib/api';
 import { Bar, Btn, Card, Note, StepBadge } from './ui';
 
-const MARK: Record<string, string> = { o: '✓', f: '✕', w: '●', p: '○' };
+const MARK: Record<string, string> = { o: '✓', f: '✕', w: '●', p: '○', s: '–' };
 
 export function TocScreen({ api, jobId, onJob, onGoProgress }: {
   api: Api; jobId: string; onJob: (j: JobStatus) => void; onGoProgress: () => void;
@@ -47,8 +47,8 @@ export function TocScreen({ api, jobId, onJob, onGoProgress }: {
 
   const codes = job?.item_codes ?? '';
   const count = (c: string) => codes.split(c).length - 1;
-  const ok = count('o'), bad = count('f'), working = count('w'), wait = count('p');
-  const total = codes.length;
+  const ok = count('o'), bad = count('f'), working = count('w'), wait = count('p'), skip = count('s');
+  const total = codes.length - skip;
   const ended = !!job && (job.status === 'error' || job.status === 'cancelled');
   const workIdx = codes.indexOf('w');
 
@@ -64,7 +64,7 @@ export function TocScreen({ api, jobId, onJob, onGoProgress }: {
               <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 8 }}>{title || job.book_title}</div>
               <Bar value={(ok + bad) / total} />
               <div style={{ marginTop: 8, fontSize: 15 }}>
-                {ok + bad} / {total} 처리 · <span style={{ color: 'var(--ok)' }}>받음 {ok}</span> · <span style={{ color: 'var(--err)' }}>실패 {bad}</span> · 대기 {wait + working}
+                {ok + bad} / {total} 처리 · <span style={{ color: 'var(--ok)' }}>받음 {ok}</span> · <span style={{ color: 'var(--err)' }}>실패 {bad}</span> · 대기 {wait + working}{skip ? ` · 제외 ${skip}` : ''}
               </div>
               {ended ? <Note tone="err" text={job.message} /> : <div className="note" style={{ marginTop: 4 }}>{job.phase_label}</div>}
               <Btn title="3 수집·변환 진행 보기" kind="secondary" onClick={onGoProgress} />
@@ -81,6 +81,7 @@ export function TocScreen({ api, jobId, onJob, onGoProgress }: {
                 <span className="mk">{MARK[c]}</span>
                 <span className="tt">{it.title}</span>
                 {c === 'w' ? <span className="tg">받는 중</span> : null}
+                {c === 's' ? <span className="tg" style={{ color: 'var(--sub)' }}>자동 제외</span> : null}
                 {c === 'f' ? <span className="tg">실패</span> : null}
               </div>
             );

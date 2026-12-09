@@ -67,3 +67,4 @@ input:focus { outline: 2px solid var(--primary); outline-offset: 0; }
 .toc-row.o .mk { color: var(--ok); } .toc-row.f { background: var(--err-bg); } .toc-row.f .mk, .toc-row.f .tg { color: var(--err); }
 .toc-row.w { background: var(--soft); } .toc-row.w .mk, .toc-row.w .tg { color: var(--primary); }
 .toc-row.p .mk, .toc-row.p .tt { color: #9aa5b1; }
+.toc-row.s .mk, .toc-row.s .tt { color: #9aa5b1; text-decoration: line-through; }

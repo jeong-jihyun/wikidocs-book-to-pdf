@@ -348,3 +348,14 @@ def test_item_codes_and_toc_endpoint(client, env):
     codes = client.get(f"/jobs/{jid}", headers=KEY).json()["item_codes"]
     assert codes[:3] == "ofw" and len(codes) == n
     client.delete(f"/jobs/{jid}", headers=KEY)
+
+
+def test_split_items_skips_non_body():
+    from app.step3_crawler import TocItem, split_items
+    mk = lambda i, t: TocItem(id=str(i), title=t, depth=0, parent_id="", url="")
+    items = [mk(1, "시작하기"), mk(2, "광고"), mk(3, "후원 안내"), mk(4, "광고 없이 쓰는 법"), mk(5, "Sponsors")]
+    keep, skipped = split_items(items)
+    assert [i.title for i in keep] == ["시작하기", "광고 없이 쓰는 법"]
+    assert [i.title for i in skipped] == ["광고", "후원 안내", "Sponsors"]
+    only = [mk(1, "광고")]
+    assert split_items(only) == (only, [])

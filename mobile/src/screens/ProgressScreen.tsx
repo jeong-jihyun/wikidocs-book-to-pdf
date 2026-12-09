@@ -110,7 +110,7 @@ export function ProgressScreen({
             </Text>
             {job.item_codes ? (
               <Text style={{ color: C.ink, marginTop: 6, fontSize: 14 }}>
-                목차 {job.item_codes.length}개 중{' '}
+                목차 {job.item_codes.length - (job.item_codes.split('s').length - 1)}개 중{' '}
                 <Text style={{ color: C.ok }}>받음 {job.item_codes.split('o').length - 1}</Text>
                 {' · '}
                 <Text style={{ color: C.err }}>실패 {job.item_codes.split('f').length - 1}</Text>

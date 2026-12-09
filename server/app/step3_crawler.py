@@ -32,6 +32,24 @@ class Cancelled(Exception):
     pass
 
 
+# 목차에서 본문이 아닌 항목(광고·후원 안내 등)을 시스템이 자동으로 제외하는 규칙.
+# 제목 전체가 이 말들 중 하나일 때만 제외합니다(본문 제목이 우연히 포함하는 경우는 건드리지 않음).
+_SKIP_TITLE = re.compile(
+    r"^\s*(\[?광고\]?|스폰서(십)?|후원 ?(자|하기|안내)?|협찬|광고 ?문의|쿠폰( ?안내)?|구매 ?(링크|안내)|advertisement|sponsors?)\s*$",
+    re.I,
+)
+
+
+def split_items(items: list["TocItem"]) -> tuple[list["TocItem"], list["TocItem"]]:
+    """목차를 (변환할 항목, 자동 제외 항목)으로 나눕니다. 순서는 그대로 유지."""
+    keep, skipped = [], []
+    for it in items:
+        (skipped if _SKIP_TITLE.match(it.title or "") else keep).append(it)
+    if not keep:  # 전부 제외되는 이상한 경우엔 제외하지 않음
+        return items, []
+    return keep, skipped
+
+
 @dataclass
 class TocItem:
     id: str

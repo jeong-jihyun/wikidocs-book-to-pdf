@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from .step2_config import JobConfig, settings, wikidocs_base
-from .step3_crawler import Cancelled, CrawlError, TocItem, WikiClient, parse_page, parse_toc
+from .step3_crawler import Cancelled, CrawlError, TocItem, WikiClient, parse_page, parse_toc, split_items
 from .step3_images import ImageEmbedder
 from .step3_pdf_builder import (
     Chapter,
@@ -157,12 +157,16 @@ def run_job(job: Job) -> None:
         title, items = parse_toc(client.get_html(cfg.book_url), wikidocs_base())
         if not items:
             raise CrawlError("목차를 찾지 못했습니다. 공개된 책 주소가 맞는지 확인해 주세요.")
+        all_items = items
+        items, skipped = split_items(items)
         if cfg.max_pages:
             items = items[: cfg.max_pages]
         job.book_title, job.total = title, len(items)
-        job.toc_items = [{"id": it.id, "title": it.title, "depth": it.depth} for it in items]
-        job.log(f"책 '{title}' — 문서 {len(items)}개")
-        by_id = {it.id: it for it in items}
+        job.toc_items = [{"id": it.id, "title": it.title, "depth": it.depth} for it in all_items]
+        for sk in skipped:
+            job.item_state[sk.id] = "s"
+        job.log(f"책 '{title}' — 문서 {len(items)}개" + (f" (본문이 아닌 {len(skipped)}개는 자동 제외)" if skipped else ""))
+        by_id = {it.id: it for it in all_items}
 
         # ── 수집
         job.phase, job.done = "crawl", 0
