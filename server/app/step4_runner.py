@@ -61,6 +61,9 @@ class Job:
     # 폰이 대신 받아 보내는 방식(relay)일 때 쓰는 보관함
     toc_html: str = ""
     pages: dict = field(default_factory=dict)  # 문서 id -> (본문 html, 실패 사유)
+    # 목차별 진행 표시용: 목차 목록(제목은 한 번만 내려보냄)과 문서별 결과(o=받음, f=실패)
+    toc_items: list = field(default_factory=list)  # [{"id","title","depth"}]
+    item_state: dict = field(default_factory=dict)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def log(self, text: str) -> None:
@@ -70,6 +73,22 @@ class Job:
     def check_cancel(self) -> None:
         if self.cancel.is_set():
             raise Cancelled()
+
+    def item_codes(self) -> str:
+        """목차 순서대로 글자 1개씩: o=받음 f=실패 w=받는 중 p=대기. (제목은 /jobs/{id}/toc 로 한 번만 보냄)"""
+        out: list[str] = []
+        working = False
+        for it in self.toc_items:
+            st = self.item_state.get(it["id"])
+            if st is None and it["id"] in self.pages:
+                st = "f" if self.pages[it["id"]][1] else "o"
+            if st is None:
+                if not working and self.status in ("collecting", "running") and self.phase == "crawl":
+                    st, working = "w", True
+                else:
+                    st = "p"
+            out.append(st)
+        return "".join(out)
 
     def to_public(self) -> dict:
         d = {
@@ -86,6 +105,7 @@ class Job:
             "failed": self.failed[:20],
             "failed_count": len(self.failed),
             "drive": self.drive,
+            "item_codes": self.item_codes(),
         }
         if self.status == "done":
             d["pdf"] = {"name": self.cfg.output_name, "size": self.pdf_size, "pages": self.pdf_pages}
@@ -140,6 +160,7 @@ def run_job(job: Job) -> None:
         if cfg.max_pages:
             items = items[: cfg.max_pages]
         job.book_title, job.total = title, len(items)
+        job.toc_items = [{"id": it.id, "title": it.title, "depth": it.depth} for it in items]
         job.log(f"책 '{title}' — 문서 {len(items)}개")
         by_id = {it.id: it for it in items}
 
@@ -164,9 +185,11 @@ def run_job(job: Job) -> None:
                         im.decompose()
                     body = soup.body.decode_contents() if soup.body else body
                 collected[it.id] = (body, "")
+                job.item_state[it.id] = "o"
                 streak = 0
             except CrawlError as e:
                 collected[it.id] = ("", str(e))
+                job.item_state[it.id] = "f"
                 job.failed.append({"title": it.title, "reason": str(e)})
                 job.log(f"실패: {it.title} — {e}")
                 streak += 1

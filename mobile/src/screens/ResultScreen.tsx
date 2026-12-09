@@ -97,7 +97,7 @@ export function ResultScreen({
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: C.bg }}
-      contentContainerStyle={{ padding: 16, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 40 }}
+      contentContainerStyle={{ padding: 16, paddingTop: 12, paddingBottom: insets.bottom + 40 }}
     >
       <Card tone="ok">
         <Text style={{ color: C.ok, fontSize: 20, fontWeight: '800' }}>PDF가 완성되었습니다 🎉</Text>
@@ -116,7 +116,7 @@ export function ResultScreen({
       </Card>
 
       <Card>
-        <StepBadge n="5" title="PDF 받기" />
+        <StepBadge n="4" title="PDF 받기" />
         <Note text="폰으로 내려받은 뒤 PDF 앱으로 열거나, 다른 앱으로 보낼 수 있어요." />
         {dlPct !== null ? (
           <>
@@ -128,7 +128,7 @@ export function ResultScreen({
       </Card>
 
       <Card>
-        <StepBadge n="6" title="구글 드라이브에 저장" />
+        <StepBadge n="4" title="구글 드라이브에 저장" />
         {!canDrive ? (
           <>
             <Note text="처음 화면에서 구글 로그인과 저장 폴더를 지정하면 여기서 바로 저장할 수 있어요." />

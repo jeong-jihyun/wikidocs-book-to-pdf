@@ -52,3 +52,18 @@ input:focus { outline: 2px solid var(--primary); outline-offset: 0; }
 .logs { font-size: 12px; line-height: 1.5; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .spin { display: inline-block; width: 18px; height: 18px; border: 3px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: sp .7s linear infinite; vertical-align: middle; }
 @keyframes sp { to { transform: rotate(360deg); } }
+/* 단계 탭 (1 설정 · 2 목차 · 3 수집·변환 · 4 결과) */
+.stepper { display: flex; gap: 6px; margin: 0 0 12px; position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0; }
+.stepper button { flex: 1; min-height: 44px; border-radius: 10px; border: 0; background: var(--soft); color: var(--primary); font-weight: 700; font-size: 12px; line-height: 1.25; cursor: pointer; }
+.stepper button b { display: block; font-size: 13px; }
+.stepper button.on { background: var(--primary); color: #fff; cursor: default; }
+.stepper button:disabled:not(.on) { opacity: .45; cursor: default; }
+/* 목차별 상태 목록 */
+.toc-list { border-top: 1px solid var(--line); }
+.toc-row { height: 44px; display: flex; align-items: center; gap: 8px; padding-right: 8px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.toc-row .mk { width: 22px; text-align: center; font-weight: 800; font-size: 16px; flex: 0 0 auto; }
+.toc-row .tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc-row .tg { font-size: 12px; font-weight: 700; flex: 0 0 auto; }
+.toc-row.o .mk { color: var(--ok); } .toc-row.f { background: var(--err-bg); } .toc-row.f .mk, .toc-row.f .tg { color: var(--err); }
+.toc-row.w { background: var(--soft); } .toc-row.w .mk, .toc-row.w .tg { color: var(--primary); }
+.toc-row.p .mk, .toc-row.p .tt { color: #9aa5b1; }

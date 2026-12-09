@@ -113,7 +113,7 @@ export function SettingsScreen({ settings, update, api, activeJobId, onStarted, 
       ) : null}
 
       <Card>
-        <StepBadge n="2" title="서버 연결" />
+        <StepBadge n="1" title="서버 연결" />
         <Field label="서버 주소" hint="Render 에 올린 서버 주소 (예: https://wikidocs-book-to-pdf.onrender.com)"
           type="url" value={settings.serverUrl} onChange={(e) => update({ serverUrl: e.target.value })} placeholder="https://...onrender.com" />
         <Field label="API 키" hint="Render 환경변수 API_KEY 값을 그대로 붙여넣으세요 (이 브라우저에만 저장됩니다)"
@@ -124,7 +124,7 @@ export function SettingsScreen({ settings, update, api, activeJobId, onStarted, 
       </Card>
 
       <Card>
-        <StepBadge n="2" title="책과 변환 옵션" />
+        <StepBadge n="1" title="책과 변환 옵션" />
         <Field label="책 주소" type="url" value={settings.bookUrl} onChange={(e) => update({ bookUrl: e.target.value })} placeholder="https://wikidocs.net/book/17550" />
         <Field label="PDF 파일 이름" type="text" value={settings.outputName} onChange={(e) => update({ outputName: e.target.value })} />
         <Field label="변환할 페이지 수" hint="0 = 전체. 처음엔 5 정도로 시험해 보세요 (앞에서부터 그 개수만)"
@@ -136,7 +136,7 @@ export function SettingsScreen({ settings, update, api, activeJobId, onStarted, 
       </Card>
 
       <Card>
-        <StepBadge n="6" title="구글 드라이브에 저장 (선택)" />
+        <StepBadge n="1" title="구글 드라이브에 저장 (선택)" />
         {signedIn ? (
           <>
             <Label text="로그인한 계정" />

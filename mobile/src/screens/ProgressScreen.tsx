@@ -28,12 +28,14 @@ export function ProgressScreen({
   onDone,
   onLeave,
   onReset,
+  onOpenToc,
 }: {
   api: Api;
   jobId: string;
   onDone: (j: JobStatus) => void;
   onLeave: () => void;
   onReset: () => void;
+  onOpenToc?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const [job, setJob] = useState<JobStatus | null>(null);
@@ -82,10 +84,10 @@ export function ProgressScreen({
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: C.bg }}
-      contentContainerStyle={{ padding: 16, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 40 }}
+      contentContainerStyle={{ padding: 16, paddingTop: 12, paddingBottom: insets.bottom + 40 }}
     >
       <Card>
-        <StepBadge n="3·4" title="서버에서 수집·변환 중" />
+        <StepBadge n="3" title="수집·변환 진행" />
         {lost ? (
           <>
             <Note
@@ -106,6 +108,14 @@ export function ProgressScreen({
             <Text style={{ color: C.ink, marginTop: 8, fontSize: 15 }}>
               {Math.round(pct * 100)}%{job.total ? `  ·  ${job.done} / ${job.total}` : ''}
             </Text>
+            {job.item_codes ? (
+              <Text style={{ color: C.ink, marginTop: 6, fontSize: 14 }}>
+                목차 {job.item_codes.length}개 중{' '}
+                <Text style={{ color: C.ok }}>받음 {job.item_codes.split('o').length - 1}</Text>
+                {' · '}
+                <Text style={{ color: C.err }}>실패 {job.item_codes.split('f').length - 1}</Text>
+              </Text>
+            ) : null}
             {job.status !== 'error' && job.status !== 'cancelled' ? (
               <Text style={{ color: C.sub, marginTop: 4 }} numberOfLines={2}>
                 {job.message}
@@ -114,6 +124,8 @@ export function ProgressScreen({
           </>
         )}
       </Card>
+
+      {job && job.item_codes && onOpenToc ? <Btn title="2 목차별 진행 상태 보기" kind="secondary" onPress={onOpenToc} /> : null}
 
       {warn ? <Card tone="warn"><Note text={warn} tone="warn" /></Card> : null}
 

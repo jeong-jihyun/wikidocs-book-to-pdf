@@ -5,12 +5,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Api, JobStatus } from './src/api';
 import { WikiWebViewHost } from './src/WikiWebView';
 import { ProgressScreen } from './src/screens/ProgressScreen';
+import { TocScreen } from './src/screens/TocScreen';
+import { Stepper, StepKey } from './src/Stepper';
 import { ResultScreen } from './src/screens/ResultScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { DEFAULTS, loadSettings, saveSettings, Settings } from './src/storage';
 import { C } from './src/ui';
 
-type Screen = 'loading' | 'settings' | 'progress' | 'result';
+type Screen = 'loading' | StepKey;
 
 export default function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
@@ -57,7 +59,7 @@ export default function App() {
   // 안드로이드 뒤로가기: 진행/결과 화면에서는 설정 화면으로 (작업은 서버에서 계속됨)
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (screen === 'progress' || screen === 'result') {
+      if (screen === 'toc' || screen === 'progress' || screen === 'result') {
         setScreen('settings');
         return true;
       }
@@ -85,6 +87,11 @@ export default function App() {
     setScreen('result');
   }, []);
 
+  // 목차 화면에서 작업이 끝나면 화면은 그대로 두고 결과만 저장(4 결과 탭이 열림)
+  const saveResult = useCallback((j: JobStatus) => {
+    if (j.status === 'done') setResult((cur) => cur ?? j);
+  }, []);
+
   const resetAll = useCallback(() => {
     update({ lastJobId: '' });
     setResult(null);
@@ -98,6 +105,13 @@ export default function App() {
       {Platform.OS !== 'web' ? <WikiWebViewHost /> : null}
       {/* 웹: 넓은 화면에서는 가운데 폰 폭으로 보여 줌 */}
       <View style={{ flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center', backgroundColor: C.bg }}>
+      {screen !== 'loading' ? (
+        <Stepper
+          current={screen}
+          enabled={{ settings: true, toc: !!settings.lastJobId, progress: !!settings.lastJobId, result: !!result }}
+          onGo={setScreen}
+        />
+      ) : null}
       {screen === 'loading' ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg }}>
           <ActivityIndicator size="large" color={C.primary} />
@@ -117,6 +131,9 @@ export default function App() {
           onOpenActive={openActive}
         />
       ) : null}
+      {screen === 'toc' ? (
+        <TocScreen api={api} jobId={settings.lastJobId} onJob={saveResult} onGoProgress={() => setScreen('progress')} />
+      ) : null}
       {screen === 'progress' ? (
         <ProgressScreen
           api={api}
@@ -124,6 +141,7 @@ export default function App() {
           onDone={handleDone}
           onLeave={() => setScreen('settings')}
           onReset={resetAll}
+          onOpenToc={() => setScreen('toc')}
         />
       ) : null}
       {screen === 'result' && result ? (

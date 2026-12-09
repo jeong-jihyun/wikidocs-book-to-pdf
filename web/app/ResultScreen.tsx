@@ -69,14 +69,14 @@ export function ResultScreen({ api, initial, settings, onNew, onSettings }: {
       </Card>
 
       <Card>
-        <StepBadge n="5" title="PDF 받기" />
+        <StepBadge n="4" title="PDF 받기" />
         <Note text="버튼을 누르면 이 기기에 PDF 파일이 저장됩니다. 저장된 파일은 PDF 앱으로 열 수 있어요." />
         {dlPct !== null ? (<><Label text={`내려받는 중 ${Math.round(dlPct * 100)}%`} /><Bar value={dlPct} /></>) : null}
         <Btn title="PDF 받기" onClick={downloadPdf} loading={dlPct !== null} />
       </Card>
 
       <Card>
-        <StepBadge n="6" title="구글 드라이브에 저장" />
+        <StepBadge n="4" title="구글 드라이브에 저장" />
         {!canDrive ? (
           <>
             <Note text="처음 화면에서 구글 로그인과 저장 폴더를 지정하면 여기서 바로 저장할 수 있어요." />

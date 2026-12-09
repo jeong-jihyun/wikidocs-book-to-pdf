@@ -332,3 +332,19 @@ def test_relay_pending_for_web_bookmarklet(client, env):
     client.post(f"/jobs/{jid}/relay/toc", headers=KEY, json={"html": mock.toc_html()})
     assert client.get("/relay/pending", headers=KEY).status_code == 404
     assert client.get("/relay/pending").status_code in (401, 403)
+
+
+def test_item_codes_and_toc_endpoint(client, env):
+    """목차별 상태 글자열(o/f/w/p)과 목차 목록 주소."""
+    jid = client.post("/jobs", headers=KEY, json={"book_url": f"{env}/book/9999", "relay": True, "include_images": False}).json()["id"]
+    assert client.get(f"/jobs/{jid}", headers=KEY).json()["item_codes"] == ""
+    items = client.post(f"/jobs/{jid}/relay/toc", headers=KEY, json={"html": mock.toc_html()}).json()["items"]
+    toc = client.get(f"/jobs/{jid}/toc", headers=KEY).json()
+    assert [i["id"] for i in toc["items"]] == [i["id"] for i in items] and toc["title"]
+    n = len(items)
+    assert client.get(f"/jobs/{jid}", headers=KEY).json()["item_codes"] == "w" + "p" * (n - 1)
+    client.post(f"/jobs/{jid}/relay/page", headers=KEY, json={"id": items[0]["id"], "html": mock.page_html(items[0]["id"])})
+    client.post(f"/jobs/{jid}/relay/page", headers=KEY, json={"id": items[1]["id"], "error": "403"})
+    codes = client.get(f"/jobs/{jid}", headers=KEY).json()["item_codes"]
+    assert codes[:3] == "ofw" and len(codes) == n
+    client.delete(f"/jobs/{jid}", headers=KEY)

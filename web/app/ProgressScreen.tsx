@@ -15,8 +15,8 @@ export function overall(j: JobStatus): number {
   return a + (b - a) * frac;
 }
 
-export function ProgressScreen({ api, jobId, onDone, onLeave, onReset }: {
-  api: Api; jobId: string; onDone: (j: JobStatus) => void; onLeave: () => void; onReset: () => void;
+export function ProgressScreen({ api, jobId, onDone, onLeave, onReset, onOpenToc }: {
+  api: Api; jobId: string; onDone: (j: JobStatus) => void; onLeave: () => void; onReset: () => void; onOpenToc?: () => void;
 }) {
   const [job, setJob] = useState<JobStatus | null>(null);
   const [warn, setWarn] = useState('');
@@ -55,7 +55,7 @@ export function ProgressScreen({ api, jobId, onDone, onLeave, onReset }: {
   return (
     <>
       <Card>
-        <StepBadge n="3·4" title="서버에서 수집·변환 중" />
+        <StepBadge n="3" title="수집·변환 진행" />
         {lost ? (
           <>
             <Note tone="err" text="서버가 이 작업을 기억하지 못합니다. (무료 서버가 다시 시작되면 작업이 사라져요.) 처음부터 다시 시작해 주세요." />
@@ -71,12 +71,18 @@ export function ProgressScreen({ api, jobId, onDone, onLeave, onReset }: {
             </div>
             <Bar value={pct} />
             <div style={{ marginTop: 8, fontSize: 15 }}>{Math.round(pct * 100)}%{job.total ? `  ·  ${job.done} / ${job.total}` : ''}</div>
+            {job.item_codes ? (
+              <div style={{ marginTop: 6, fontSize: 14 }}>
+                목차 {job.item_codes.length}개 중 <span style={{ color: 'var(--ok)' }}>받음 {job.item_codes.split('o').length - 1}</span> · <span style={{ color: 'var(--err)' }}>실패 {job.item_codes.split('f').length - 1}</span>
+              </div>
+            ) : null}
             {!finished ? <div className="note" style={{ marginTop: 4 }}>{job.message}</div> : null}
           </>
         )}
       </Card>
 
       {job && job.status === 'collecting' && job.total === 0 ? <CollectGuide server={api.base} apiKey={api.key} /> : null}
+      {job && job.item_codes && onOpenToc ? <Btn title="2 목차별 진행 상태 보기" kind="secondary" onClick={onOpenToc} /> : null}
       {warn ? <Card tone="warn"><Note text={warn} tone="warn" /></Card> : null}
       {job && job.failed_count > 0 && !finished ? (
         <Card tone="warn"><Note tone="warn" text={`불러오지 못한 페이지 ${job.failed_count}개 (PDF 에는 안내 문구로 들어갑니다)`} /></Card>

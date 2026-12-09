@@ -15,8 +15,11 @@ export type JobStatus = {
   failed: { title: string; reason: string }[];
   failed_count: number;
   drive: DriveState;
+  item_codes?: string; // 목차 순서대로 글자 1개씩: o=받음 f=실패 w=받는 중 p=대기
   pdf?: { name: string; size: number; pages: number };
 };
+export type TocItem = { id: string; title: string; depth: number };
+export type TocList = { title: string; items: TocItem[] };
 export type JobConfig = { book_url: string; output_name: string; max_pages: number; delay_sec: number; include_toc: boolean; include_images: boolean; relay?: boolean };
 export type Folder = { id: string; name: string };
 export type FolderList = { id: string; name: string; folders: Folder[] };
@@ -78,6 +81,7 @@ export class Api {
   health() { return this.req<{ ok: boolean; version: string; google_configured: boolean }>('/health', { timeout: 70000 }); }
   ping() { return this.req<{ ok: boolean; google_configured: boolean }>('/ping', { timeout: 70000 }); }
   createJob(cfg: JobConfig) { return this.req<{ id: string }>('/jobs', { method: 'POST', body: cfg, timeout: 70000 }); }
+  getToc(id: string) { return this.req<TocList>(`/jobs/${id}/toc`); }
   getJob(id: string) { return this.req<JobStatus>(`/jobs/${id}`); }
   cancelJob(id: string) { return this.req<{ ok: boolean }>(`/jobs/${id}`, { method: 'DELETE' }); }
 

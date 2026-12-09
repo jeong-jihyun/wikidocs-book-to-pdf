@@ -125,6 +125,7 @@ def relay_toc(job_id: str, body: RelayToc):
     if job.cfg.max_pages:
         items = items[: job.cfg.max_pages]
     job.toc_html, job.book_title, job.total, job.done = body.html, title, len(items), 0
+    job.toc_items = [{"id": it.id, "title": it.title, "depth": it.depth} for it in items]
     job.phase, job.message = "crawl", "폰에서 페이지를 받는 중"
     job.log(f"책 '{title}' — 문서 {len(items)}개 (폰이 받아서 전달)")
     return {"title": title, "items": [{"id": it.id, "title": it.title, "url": it.url} for it in items]}
@@ -169,6 +170,13 @@ def relay_finish(job_id: str):
 @app.get("/jobs/{job_id}", dependencies=[Depends(require_key)])
 def job_status(job_id: str):
     return _job(job_id).to_public()
+
+
+@app.get("/jobs/{job_id}/toc", dependencies=[Depends(require_key)])
+def job_toc(job_id: str):
+    """목차 화면용: 책 제목과 목차(번호·제목·깊이). 상태는 /jobs/{id} 의 item_codes 와 순서가 같다."""
+    job = _job(job_id)
+    return {"title": job.book_title, "items": job.toc_items}
 
 
 @app.get("/jobs/{job_id}/pdf", dependencies=[Depends(require_key)])

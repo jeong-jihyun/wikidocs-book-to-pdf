@@ -24,8 +24,11 @@ export type JobStatus = {
   failed: { title: string; reason: string }[];
   failed_count: number;
   drive: DriveState;
+  item_codes?: string; // 목차 순서대로 글자 1개씩: o=받음 f=실패 w=받는 중 p=대기
   pdf?: { name: string; size: number; pages: number };
 };
+export type TocItem = { id: string; title: string; depth: number };
+export type TocList = { title: string; items: TocItem[] };
 export type JobConfig = {
   book_url: string;
   output_name: string;
@@ -131,6 +134,9 @@ export class Api {
   }
   relayAbort(id: string, message: string) {
     return this.req<{ ok: boolean }>(`/jobs/${id}/relay/abort`, { method: 'POST', body: { message }, timeout: 30000 });
+  }
+  getToc(id: string) {
+    return this.req<TocList>(`/jobs/${id}/toc`);
   }
   getJob(id: string) {
     return this.req<JobStatus>(`/jobs/${id}`);

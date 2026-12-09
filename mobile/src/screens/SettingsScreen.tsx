@@ -145,7 +145,7 @@ export function SettingsScreen({
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
         style={{ flex: 1, backgroundColor: C.bg }}
-        contentContainerStyle={{ padding: 16, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 40 }}
+        contentContainerStyle={{ padding: 16, paddingTop: 12, paddingBottom: insets.bottom + 40 }}
         keyboardShouldPersistTaps="handled"
       >
         <Text style={{ fontSize: 24, fontWeight: '800', color: C.ink }}>위키독스 → PDF</Text>
@@ -161,7 +161,7 @@ export function SettingsScreen({
         ) : null}
 
         <Card>
-          <StepBadge n="2" title="서버 연결" />
+          <StepBadge n="1" title="서버 연결" />
           <Field
             label="서버 주소"
             hint="Render 에 올린 서버 주소 (예: https://wikidocs-book-to-pdf.onrender.com)"
@@ -184,7 +184,7 @@ export function SettingsScreen({
         </Card>
 
         <Card>
-          <StepBadge n="2" title="책과 변환 옵션" />
+          <StepBadge n="1" title="책과 변환 옵션" />
           <Field
             label="책 주소"
             value={settings.bookUrl}
@@ -217,7 +217,7 @@ export function SettingsScreen({
         </Card>
 
         <Card>
-          <StepBadge n="6" title="구글 드라이브에 저장 (선택)" />
+          <StepBadge n="1" title="구글 드라이브에 저장 (선택)" />
           {signedIn ? (
             <>
               <Label text="로그인한 계정" />

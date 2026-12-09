@@ -3,10 +3,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Api, JobStatus } from '@/lib/api';
 import { DEFAULTS, loadSettings, saveSettings, Settings } from '@/lib/storage';
 import { ProgressScreen } from './ProgressScreen';
+import { TocScreen } from './TocScreen';
+import { Stepper, StepKey } from './Stepper';
 import { ResultScreen } from './ResultScreen';
 import { SettingsScreen } from './SettingsScreen';
 
-type Screen = 'loading' | 'settings' | 'progress' | 'result';
+type Screen = 'loading' | StepKey;
 
 export default function Home() {
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
@@ -50,17 +52,23 @@ export default function Home() {
   }, [api, update]);
 
   const handleDone = useCallback((j: JobStatus) => { setResult(j); setScreen('result'); }, []);
+  // 목차 화면에서 작업이 끝나면 화면은 그대로 두고 결과만 저장(4 결과 탭이 열림)
+  const saveResult = useCallback((j: JobStatus) => { if (j.status === 'done') setResult((cur) => cur ?? j); }, []);
   const resetAll = useCallback(() => { update({ lastJobId: '' }); setResult(null); setScreen('settings'); }, [update]);
 
   return (
     <main className="wrap">
+      {screen !== 'loading' ? (
+        <Stepper current={screen} enabled={{ settings: true, toc: !!settings.lastJobId, progress: !!settings.lastJobId, result: !!result }} onGo={setScreen} />
+      ) : null}
       {screen === 'loading' ? <div style={{ textAlign: 'center', marginTop: 120 }}><span className="spin" style={{ color: 'var(--primary)' }} /></div> : null}
       {screen === 'settings' ? (
         <SettingsScreen settings={settings} update={update} api={api} activeJobId={settings.lastJobId}
           onStarted={(id) => { update({ lastJobId: id }); setResult(null); setScreen('progress'); }} onOpenActive={openActive} />
       ) : null}
+      {screen === 'toc' ? <TocScreen api={api} jobId={settings.lastJobId} onJob={saveResult} onGoProgress={() => setScreen('progress')} /> : null}
       {screen === 'progress' ? (
-        <ProgressScreen api={api} jobId={settings.lastJobId} onDone={handleDone} onLeave={() => setScreen('settings')} onReset={resetAll} />
+        <ProgressScreen api={api} jobId={settings.lastJobId} onDone={handleDone} onLeave={() => setScreen('settings')} onReset={resetAll} onOpenToc={() => setScreen('toc')} />
       ) : null}
       {screen === 'result' && result ? (
         <ResultScreen api={api} initial={result} settings={settings} onNew={resetAll} onSettings={() => setScreen('settings')} />
