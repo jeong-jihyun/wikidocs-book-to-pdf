@@ -54,6 +54,7 @@ jobs:
         working-directory: mobile/android
         run: |
           {
+            echo ""  # 파일 끝에 줄바꿈이 없어서, 먼저 줄바꿈을 넣어야 마지막 설정과 붙지 않음
             echo "reactNativeArchitectures=arm64-v8a"
             echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
           } >> gradle.properties
