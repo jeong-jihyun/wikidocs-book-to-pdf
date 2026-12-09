@@ -39,6 +39,8 @@ export function buildExtractScript(asText: boolean): string {
   }
   function tick(){
     tries++;
+    // 진단용: 5초마다 지금 보이는 화면의 제목을 앱에 알려 줌 (실패했을 때 원인을 화면에 보여 주기 위해)
+    if (tries % 10 === 1) window.ReactNativeWebView.postMessage(JSON.stringify({ status: true, title: (document.title || '').slice(0, 40) }));
     if (asText) return send();
     if (ready() && !challenge()) return send();
     if (tries >= 70) { if (!challenge()) send(); return; }

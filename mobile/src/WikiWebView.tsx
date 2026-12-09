@@ -17,6 +17,7 @@ const ALLOWED_HOST = 'wikidocs.net';
 export function WikiWebViewHost() {
   const [req, setReq] = useState<Req | null>(null);
   const lastHttp = useRef<{ code: number } | null>(null);
+  const lastTitle = useRef('');
   const pending = useRef<Pending | null>(null);
   const counter = useRef(0);
 
@@ -35,13 +36,14 @@ export function WikiWebViewHost() {
         new Promise<string>((resolve, reject) => {
           if (pending.current) return reject(new WikiFetchError(0, '이전 페이지를 아직 받는 중입니다.'));
           lastHttp.current = null;
+          lastTitle.current = '';
           const timer = setTimeout(() => {
             // 보안 확인을 통과하지 못한 채 시간이 끝나면, 그때 받은 오류 코드로 알려 줌
             const h = lastHttp.current;
             settle((p) =>
               p.reject(
                 h && (h.code === 401 || h.code === 403)
-                  ? new WikiFetchError(h.code, `접근이 거부되었습니다(${h.code}). 로그인이 필요한 책이거나 위키독스가 접속을 막았습니다.`)
+                  ? new WikiFetchError(h.code, `접근이 거부되었습니다(${h.code}). 로그인이 필요한 책이거나 위키독스가 접속을 막았습니다. [화면: ${lastTitle.current || '없음'}]`)
                   : new WikiFetchError(0, '페이지를 받는 시간이 너무 오래 걸립니다.'),
               ),
             );
@@ -54,7 +56,8 @@ export function WikiWebViewHost() {
   }, []);
 
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', width: 2, height: 2, opacity: 0.01, left: 0, top: 0 }}>
+    // 보안 확인 화면은 화면 크기가 너무 작으면(2x2) 통과되지 않을 수 있어, 보통 폰 화면 크기로 두고 거의 투명하게 뒤에 둡니다.
+    <View pointerEvents="none" style={{ position: 'absolute', width: 360, height: 640, opacity: 0.01, left: 0, top: 0 }}>
       {req ? (
         <WebView
           key={req.n}
@@ -93,6 +96,10 @@ export function WikiWebViewHost() {
           onMessage={(e) => {
             try {
               const d = JSON.parse(e.nativeEvent.data);
+              if (d.status) {
+                lastTitle.current = String(d.title || '');
+                return;
+              }
               if (typeof d.html === 'string') settle((p) => p.resolve(d.html));
             } catch {
               /* 알 수 없는 메시지는 무시 */
