@@ -49,20 +49,18 @@ jobs:
         run: npx expo prebuild --platform android --no-install
 
       # 빌드 시간 단축 ②: 요즘 폰(arm64)용만 만들기 (예전 32비트/에뮬레이터용 3종 네이티브 컴파일 생략)
-      # 빌드 시간 단축 ③: 병렬 빌드 + 빌드 캐시 사용
+      # (병렬 빌드·빌드 캐시는 expo 자동 연결 단계가 실패해 뺐습니다)
       - name: 빌드 속도 설정
         working-directory: mobile/android
         run: |
           {
             echo "reactNativeArchitectures=arm64-v8a"
-            echo "org.gradle.parallel=true"
-            echo "org.gradle.caching=true"
             echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
           } >> gradle.properties
 
       - name: APK 빌드 (release, 테스트용 디버그 키로 서명 → 바로 설치 가능)
         working-directory: mobile/android
-        run: ./gradlew assembleRelease --stacktrace
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: 파일 이름 정리
         run: cp mobile/android/app/build/outputs/apk/release/app-release.apk wikidocs-pdf.apk
