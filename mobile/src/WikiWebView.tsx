@@ -16,6 +16,7 @@ const ALLOWED_HOST = 'wikidocs.net';
 
 export function WikiWebViewHost() {
   const [req, setReq] = useState<Req | null>(null);
+  const lastHttp = useRef<{ code: number } | null>(null);
   const pending = useRef<Pending | null>(null);
   const counter = useRef(0);
 
@@ -33,10 +34,18 @@ export function WikiWebViewHost() {
       (url, asText = false) =>
         new Promise<string>((resolve, reject) => {
           if (pending.current) return reject(new WikiFetchError(0, '이전 페이지를 아직 받는 중입니다.'));
-          const timer = setTimeout(
-            () => settle((p) => p.reject(new WikiFetchError(0, '페이지를 받는 시간이 너무 오래 걸립니다.'))),
-            40000,
-          );
+          lastHttp.current = null;
+          const timer = setTimeout(() => {
+            // 보안 확인을 통과하지 못한 채 시간이 끝나면, 그때 받은 오류 코드로 알려 줌
+            const h = lastHttp.current;
+            settle((p) =>
+              p.reject(
+                h && (h.code === 401 || h.code === 403)
+                  ? new WikiFetchError(h.code, `접근이 거부되었습니다(${h.code}). 로그인이 필요한 책이거나 위키독스가 접속을 막았습니다.`)
+                  : new WikiFetchError(0, '페이지를 받는 시간이 너무 오래 걸립니다.'),
+              ),
+            );
+          }, 60000);
           pending.current = { resolve, reject, timer };
           setReq({ n: ++counter.current, uri: url, asText });
         }),
@@ -57,20 +66,26 @@ export function WikiWebViewHost() {
           // 위키독스 밖으로 가는 이동(광고·팝업 등)은 막음
           onShouldStartLoadWithRequest={(r) => {
             try {
-              return new URL(r.url).hostname === ALLOWED_HOST;
+              const h = new URL(r.url).hostname;
+              return h === ALLOWED_HOST || h.endsWith('.cloudflare.com');
             } catch {
               return false;
             }
           }}
           onHttpError={(e) => {
-            const code = e.nativeEvent.statusCode;
-            const msg =
-              code === 404
-                ? '페이지를 찾을 수 없습니다(404).'
-                : code === 401 || code === 403
-                  ? `접근이 거부되었습니다(${code}). 로그인이 필요한 책이거나 위키독스가 접속을 막았습니다.`
-                  : `위키독스 응답 ${code}`;
-            settle((p) => p.reject(new WikiFetchError(code, msg)));
+            const { statusCode: code, url } = e.nativeEvent;
+            // 위키독스의 보안 확인 화면은 403/503 으로 오고 몇 초 뒤 통과되므로 바로 실패로 보지 않고 기다립니다.
+            // (페이지에 딸린 광고·이미지 요청의 오류도 여기로 오므로 무시)
+            if (code === 404) {
+              try {
+                if (new URL(url).pathname === new URL(req.uri).pathname)
+                  settle((p) => p.reject(new WikiFetchError(404, '페이지를 찾을 수 없습니다(404).')));
+              } catch {
+                /* 주소를 읽지 못하면 무시 */
+              }
+              return;
+            }
+            lastHttp.current = { code };
           }}
           onError={() =>
             settle((p) => p.reject(new WikiFetchError(0, '위키독스에 접속하지 못했습니다. 폰의 인터넷 연결을 확인해 주세요.')))

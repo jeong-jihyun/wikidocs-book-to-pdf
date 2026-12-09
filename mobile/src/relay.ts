@@ -25,9 +25,12 @@ export const setWikiLoader = (l: WikiLoader | null) => {
 
 // 웹뷰 안에서 실행되어, 페이지가 다 그려지면(본문 또는 목차가 나타나면) 내용을 앱으로 보내는 스크립트
 export function buildExtractScript(asText: boolean): string {
+  // 위키독스는 처음에 "잠시만 기다리십시오…" 보안 확인 화면을 보여 주고 몇 초 뒤 스스로 통과합니다.
+  // 그 화면의 내용을 보내지 않도록, 진짜 본문(또는 목차)이 나타날 때까지 기다립니다. (최대 약 35초)
   return `(function(){
   var tries = 0, asText = ${asText ? 'true' : 'false'};
   function ready(){ return !!document.querySelector('.page-content, .toc-item'); }
+  function challenge(){ return /잠시만|Just a moment|Attention Required|Checking your browser/i.test(document.title || ''); }
   function send(){
     window.ReactNativeWebView.postMessage(JSON.stringify({
       url: location.href,
@@ -36,7 +39,10 @@ export function buildExtractScript(asText: boolean): string {
   }
   function tick(){
     tries++;
-    if (asText || ready() || tries >= 24) send(); else setTimeout(tick, 500);
+    if (asText) return send();
+    if (ready() && !challenge()) return send();
+    if (tries >= 70) { if (!challenge()) send(); return; }
+    setTimeout(tick, 500);
   }
   tick();
 })(); true;`;
