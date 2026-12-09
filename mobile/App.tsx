@@ -9,6 +9,7 @@ import { TocScreen } from './src/screens/TocScreen';
 import { Stepper, StepKey } from './src/Stepper';
 import { ResultScreen } from './src/screens/ResultScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
+import { BookScreen } from './src/screens/BookScreen';
 import { DEFAULTS, loadSettings, saveSettings, Settings } from './src/storage';
 import { C } from './src/ui';
 
@@ -45,22 +46,23 @@ export default function App() {
           } else if (j.status === 'queued' || j.status === 'running') {
             setScreen('progress');
           } else {
-            setScreen('settings');
+            setScreen('book');
           }
           return;
         } catch {
-          /* 서버가 잊었거나 연결 안 됨 → 설정 화면으로 */
+          /* 서버가 잊었거나 연결 안 됨 → 책 변환 화면으로 */
         }
       }
-      setScreen('settings');
+      // 서버 설정이 아직 없으면 설정 탭부터, 있으면 책 변환 탭
+      setScreen(s.serverUrl && s.apiKey ? 'book' : 'settings');
     })();
   }, []);
 
-  // 안드로이드 뒤로가기: 진행/결과 화면에서는 설정 화면으로 (작업은 서버에서 계속됨)
+  // 안드로이드 뒤로가기: 다른 탭에서는 책 변환 화면으로 (작업은 서버에서 계속됨)
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (screen === 'toc' || screen === 'progress' || screen === 'result') {
-        setScreen('settings');
+      if (screen === 'toc' || screen === 'progress' || screen === 'result' || screen === 'settings') {
+        setScreen('book');
         return true;
       }
       return false;
@@ -95,7 +97,7 @@ export default function App() {
   const resetAll = useCallback(() => {
     update({ lastJobId: '' });
     setResult(null);
-    setScreen('settings');
+    setScreen('book');
   }, [update]);
 
   return (
@@ -108,7 +110,7 @@ export default function App() {
       {screen !== 'loading' ? (
         <Stepper
           current={screen}
-          enabled={{ settings: true, toc: !!settings.lastJobId, progress: !!settings.lastJobId, result: !!result }}
+          enabled={{ book: true, settings: true, toc: !!settings.lastJobId, progress: !!settings.lastJobId, result: !!result }}
           onGo={setScreen}
         />
       ) : null}
@@ -117,11 +119,13 @@ export default function App() {
           <ActivityIndicator size="large" color={C.primary} />
         </View>
       ) : null}
-      {screen === 'settings' ? (
-        <SettingsScreen
+      {screen === 'settings' ? <SettingsScreen settings={settings} update={update} /> : null}
+      {screen === 'book' ? (
+        <BookScreen
           settings={settings}
           update={update}
           api={api}
+          onGoSettings={() => setScreen('settings')}
           activeJobId={settings.lastJobId}
           onStarted={(id) => {
             update({ lastJobId: id });
@@ -139,7 +143,7 @@ export default function App() {
           api={api}
           jobId={settings.lastJobId}
           onDone={handleDone}
-          onLeave={() => setScreen('settings')}
+          onLeave={() => setScreen('book')}
           onReset={resetAll}
           onOpenToc={() => setScreen('toc')}
         />

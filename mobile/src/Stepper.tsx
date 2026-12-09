@@ -1,16 +1,17 @@
-// 화면 맨 위의 단계 탭: 1 설정 · 2 목차 · 3 수집·변환 · 4 결과
+// 화면 맨 위의 탭: 1 책 변환 · 2 목차 · 3 수집·변환 · 4 결과 · ⚙ 설정(맨 끝)
 // 이미 지나온 단계는 눌러서 돌아갈 수 있고, 아직 못 간 단계는 흐리게 보입니다.
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from './ui';
 
-export type StepKey = 'settings' | 'toc' | 'progress' | 'result';
+export type StepKey = 'book' | 'toc' | 'progress' | 'result' | 'settings';
 const STEPS: { key: StepKey; n: string; label: string }[] = [
-  { key: 'settings', n: '1', label: '설정' },
+  { key: 'book', n: '1', label: '책 변환' },
   { key: 'toc', n: '2', label: '목차' },
   { key: 'progress', n: '3', label: '수집·변환' },
   { key: 'result', n: '4', label: '결과' },
+  { key: 'settings', n: '⚙', label: '설정' },
 ];
 
 export function Stepper({
@@ -25,7 +26,7 @@ export function Stepper({
   const insets = useSafeAreaInsets();
   return (
     <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 12, paddingBottom: 8, backgroundColor: C.bg }}>
-      <View style={{ flexDirection: 'row', gap: 6 }}>
+      <View style={{ flexDirection: 'row', gap: 4 }}>
         {STEPS.map((st) => {
           const on = st.key === current;
           const ok = enabled[st.key];

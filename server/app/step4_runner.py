@@ -160,6 +160,7 @@ def run_job(job: Job) -> None:
         all_items = items
         items, skipped = split_items(items)
         if cfg.max_pages:
+            skipped = skipped + items[cfg.max_pages:]  # 범위 밖 항목도 '제외'로 표시
             items = items[: cfg.max_pages]
         job.book_title, job.total = title, len(items)
         job.toc_items = [{"id": it.id, "title": it.title, "depth": it.depth} for it in all_items]

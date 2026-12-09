@@ -125,6 +125,7 @@ def relay_toc(job_id: str, body: RelayToc):
     all_items = items
     items, skipped = split_items(items)
     if job.cfg.max_pages:
+        skipped = skipped + items[job.cfg.max_pages:]  # 범위 밖 항목도 '제외'로 표시
         items = items[: job.cfg.max_pages]
     job.toc_html, job.book_title, job.total, job.done = body.html, title, len(items), 0
     job.toc_items = [{"id": it.id, "title": it.title, "depth": it.depth} for it in all_items]

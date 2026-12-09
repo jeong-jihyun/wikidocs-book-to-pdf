@@ -12,6 +12,7 @@ export type Settings = {
   driveFolderId: string;
   driveFolderName: string;
   lastJobId: string;
+  maxPagesFixed?: boolean;
 };
 
 export const DEFAULTS: Settings = {
@@ -19,7 +20,7 @@ export const DEFAULTS: Settings = {
   apiKey: '',
   bookUrl: 'https://wikidocs.net/book/17550',
   outputName: 'wikidocs_book.pdf',
-  maxPages: '5',
+  maxPages: '0', // 0 = 전체
   delaySec: '1',
   includeToc: true,
   includeImages: true,
@@ -36,7 +37,11 @@ const KEY = 'settings.v1';
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? { ...DEFAULTS, ...JSON.parse(raw) } : DEFAULTS;
+    if (!raw) return DEFAULTS;
+    const v = { ...DEFAULTS, ...JSON.parse(raw) };
+    // 예전 기본값 5(시험용)가 저장돼 있으면 한 번만 전체(0)로 되돌림
+    if (!v.maxPagesFixed) { if (v.maxPages === '5') v.maxPages = '0'; v.maxPagesFixed = true; }
+    return v;
   } catch {
     return DEFAULTS;
   }

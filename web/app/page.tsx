@@ -7,6 +7,7 @@ import { TocScreen } from './TocScreen';
 import { Stepper, StepKey } from './Stepper';
 import { ResultScreen } from './ResultScreen';
 import { SettingsScreen } from './SettingsScreen';
+import { BookScreen } from './BookScreen';
 
 type Screen = 'loading' | StepKey;
 
@@ -38,7 +39,7 @@ export default function Home() {
           if (j.status === 'queued' || j.status === 'running') { setScreen('progress'); return; }
         } catch { /* 서버가 잊었거나 연결 안 됨 → 설정 화면으로 */ }
       }
-      setScreen('settings');
+      setScreen(s.serverUrl && s.apiKey ? 'book' : 'settings'); // 서버 설정이 없으면 설정 탭부터
     })();
   }, []);
 
@@ -54,21 +55,22 @@ export default function Home() {
   const handleDone = useCallback((j: JobStatus) => { setResult(j); setScreen('result'); }, []);
   // 목차 화면에서 작업이 끝나면 화면은 그대로 두고 결과만 저장(4 결과 탭이 열림)
   const saveResult = useCallback((j: JobStatus) => { if (j.status === 'done') setResult((cur) => cur ?? j); }, []);
-  const resetAll = useCallback(() => { update({ lastJobId: '' }); setResult(null); setScreen('settings'); }, [update]);
+  const resetAll = useCallback(() => { update({ lastJobId: '' }); setResult(null); setScreen('book'); }, [update]);
 
   return (
     <main className="wrap">
       {screen !== 'loading' ? (
-        <Stepper current={screen} enabled={{ settings: true, toc: !!settings.lastJobId, progress: !!settings.lastJobId, result: !!result }} onGo={setScreen} />
+        <Stepper current={screen} enabled={{ book: true, settings: true, toc: !!settings.lastJobId, progress: !!settings.lastJobId, result: !!result }} onGo={setScreen} />
       ) : null}
       {screen === 'loading' ? <div style={{ textAlign: 'center', marginTop: 120 }}><span className="spin" style={{ color: 'var(--primary)' }} /></div> : null}
-      {screen === 'settings' ? (
-        <SettingsScreen settings={settings} update={update} api={api} activeJobId={settings.lastJobId}
+      {screen === 'settings' ? <SettingsScreen settings={settings} update={update} /> : null}
+      {screen === 'book' ? (
+        <BookScreen settings={settings} update={update} api={api} activeJobId={settings.lastJobId} onGoSettings={() => setScreen('settings')}
           onStarted={(id) => { update({ lastJobId: id }); setResult(null); setScreen('progress'); }} onOpenActive={openActive} />
       ) : null}
       {screen === 'toc' ? <TocScreen api={api} jobId={settings.lastJobId} onJob={saveResult} onGoProgress={() => setScreen('progress')} /> : null}
       {screen === 'progress' ? (
-        <ProgressScreen api={api} jobId={settings.lastJobId} onDone={handleDone} onLeave={() => setScreen('settings')} onReset={resetAll} onOpenToc={() => setScreen('toc')} />
+        <ProgressScreen api={api} jobId={settings.lastJobId} onDone={handleDone} onLeave={() => setScreen('book')} onReset={resetAll} onOpenToc={() => setScreen('toc')} />
       ) : null}
       {screen === 'result' && result ? (
         <ResultScreen api={api} initial={result} settings={settings} onNew={resetAll} onSettings={() => setScreen('settings')} />

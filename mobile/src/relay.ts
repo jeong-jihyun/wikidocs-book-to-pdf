@@ -26,7 +26,7 @@ export const setWikiLoader = (l: WikiLoader | null) => {
 // 웹뷰 안에서 실행되어, 페이지가 다 그려지면(본문 또는 목차가 나타나면) 내용을 앱으로 보내는 스크립트
 export function buildExtractScript(asText: boolean): string {
   // 위키독스는 처음에 "잠시만 기다리십시오…" 보안 확인 화면을 보여 주고 몇 초 뒤 스스로 통과합니다.
-  // 그 화면의 내용을 보내지 않도록, 진짜 본문(또는 목차)이 나타날 때까지 기다립니다. (최대 약 35초)
+  // 그 화면의 내용을 보내지 않도록, 진짜 본문(또는 목차)이 나타날 때까지 기다립니다. (최대 약 35초, 0.25초마다 확인)
   return `(function(){
   var tries = 0, asText = ${asText ? 'true' : 'false'};
   function ready(){ return !!document.querySelector('.page-content, .toc-item'); }
@@ -40,11 +40,11 @@ export function buildExtractScript(asText: boolean): string {
   function tick(){
     tries++;
     // 진단용: 5초마다 지금 보이는 화면의 제목을 앱에 알려 줌 (실패했을 때 원인을 화면에 보여 주기 위해)
-    if (tries % 10 === 1) window.ReactNativeWebView.postMessage(JSON.stringify({ status: true, title: (document.title || '').slice(0, 40) }));
+    if (tries % 20 === 1) window.ReactNativeWebView.postMessage(JSON.stringify({ status: true, title: (document.title || '').slice(0, 40) }));
     if (asText) return send();
     if (ready() && !challenge()) return send();
-    if (tries >= 70) { if (!challenge()) send(); return; }
-    setTimeout(tick, 500);
+    if (tries >= 140) { if (!challenge()) send(); return; }
+    setTimeout(tick, 250);
   }
   tick();
 })(); true;`;
@@ -131,21 +131,18 @@ export async function runRelay(
     }
   };
   try {
-    let disallow: string[] = [];
-    try {
-      disallow = parseDisallow(await fetchText(base + '/robots.txt', base, true));
-    } catch {
-      /* robots.txt 가 없으면 제한 없음 */
-    }
-    const allowed = (url: string) => !disallow.some((d) => new URL(url).pathname.startsWith(d));
-
+    // 목차를 먼저 받습니다. (예전엔 robots.txt 를 먼저 웹뷰로 열어 화면 전환이 한 번 더 생겨 5초쯤 멈칫했습니다)
     let tocHtml: string;
     try {
       tocHtml = await getWithRetry(bookUrl, base, stopped);
     } catch (e: any) {
       return void (await abort(`책 목차를 폰에서 받지 못했습니다. ${e.message}`));
     }
+    // robots.txt 는 서버가 목차를 만드는 동안(아래 relayToc) 같이 확인합니다. 보안 확인은 이미 통과한 뒤라 빠릅니다.
+    const robotsP: Promise<string[]> = fetchText(base + '/robots.txt', base, true).then(parseDisallow, () => []);
+    const allowed = (url: string, disallow: string[]) => !disallow.some((d) => new URL(url).pathname.startsWith(d));
     const toc = await api.relayToc(jobId, tocHtml);
+    const disallow = await robotsP;
 
     let streak = 0;
     for (const it of toc.items) {
@@ -153,7 +150,7 @@ export async function runRelay(
       await sleep(Math.max(0.5, delaySec) * 1000);
       let html = '';
       let error = '';
-      if (!allowed(it.url)) {
+      if (!allowed(it.url, disallow)) {
         error = '사이트의 robots.txt 가 이 주소의 수집을 허용하지 않습니다.';
       } else {
         try {

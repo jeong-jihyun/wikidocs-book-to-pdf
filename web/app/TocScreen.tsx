@@ -81,7 +81,7 @@ export function TocScreen({ api, jobId, onJob, onGoProgress }: {
                 <span className="mk">{MARK[c]}</span>
                 <span className="tt">{it.title}</span>
                 {c === 'w' ? <span className="tg">받는 중</span> : null}
-                {c === 's' ? <span className="tg" style={{ color: 'var(--sub)' }}>자동 제외</span> : null}
+                {c === 's' ? <span className="tg" style={{ color: 'var(--sub)' }}>제외</span> : null}
                 {c === 'f' ? <span className="tg">실패</span> : null}
               </div>
             );

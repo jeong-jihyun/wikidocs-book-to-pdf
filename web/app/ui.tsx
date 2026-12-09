@@ -7,7 +7,7 @@ export type Tone = 'ok' | 'warn' | 'err' | undefined;
 export function StepBadge({ n, title }: { n: string; title: string }) {
   return (
     <div className="badge-row">
-      <span className="badge">{n}단계</span>
+      <span className="badge">{/^\d+$/.test(n) ? `${n}단계` : n}</span>
       <span className="badge-title">{title}</span>
     </div>
   );

@@ -31,7 +31,7 @@ export function StepBadge({ n, title }: { n: string; title: string }) {
   return (
     <View style={s.badgeRow}>
       <View style={s.badge}>
-        <Text style={s.badgeText}>{n}단계</Text>
+        <Text style={s.badgeText}>{/^\d+$/.test(n) ? `${n}단계` : n}</Text>
       </View>
       <Text style={s.badgeTitle}>{title}</Text>
     </View>

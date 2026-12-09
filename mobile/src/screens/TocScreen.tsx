@@ -152,8 +152,8 @@ export function TocScreen({
               {item.title}
             </Text>
             {codes[index] === 'w' ? <Text style={{ color: C.primary, fontSize: 12, fontWeight: '700' }}>받는 중</Text> : null}
-            {codes[index] === 's' ? <Text style={{ color: C.sub, fontSize: 12, fontWeight: '700' }}>자동 제외</Text> : null}
-            {codes[index] === 's' ? <Text style={{ color: C.sub, fontSize: 12, fontWeight: '700' }}>자동 제외</Text> : null}
+            {codes[index] === 's' ? <Text style={{ color: C.sub, fontSize: 12, fontWeight: '700' }}>제외</Text> : null}
+            {codes[index] === 's' ? <Text style={{ color: C.sub, fontSize: 12, fontWeight: '700' }}>제외</Text> : null}
             {codes[index] === 'f' ? <Text style={{ color: C.err, fontSize: 12, fontWeight: '700' }}>실패</Text> : null}
           </View>
         );
