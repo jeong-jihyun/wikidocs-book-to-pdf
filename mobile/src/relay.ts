@@ -143,6 +143,9 @@ export async function runRelay(
   delaySec: number,
   base: string = WIKI,
 ): Promise<void> {
+  // 숨은 웹뷰는 하나뿐이라 동시에 두 작업이 받으면 서로 부딪혀 느려지고(위키독스에 요청도 두 배),
+  // 차단 위험도 커집니다. 새 작업을 시작하면 이전에 받던 작업은 멈춥니다.
+  for (const [id, r] of running) if (id !== jobId) r.stop = true;
   const state = { stop: false };
   running.set(jobId, state);
   const stopped = () => state.stop;
