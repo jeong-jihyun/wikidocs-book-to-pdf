@@ -30,7 +30,7 @@ from pydantic import BaseModel
 
 from .step2_config import VERSION, JobConfig, settings, wikidocs_base
 from .step3_crawler import CrawlError, parse_toc, split_items
-from .step4_runner import manager
+from .step4_runner import PagePrep, manager
 from .step6_drive import DriveError, google
 
 app = FastAPI(title="wikidocs-book-to-pdf", version=VERSION)
@@ -162,6 +162,12 @@ def relay_page(job_id: str, body: RelayPage):
         job.pages[body.id] = (body.html, body.error[:200])
         job.done = len(job.pages)
     job.message = f"폰에서 받는 중 ({job.done}/{job.total})"
+    # 폰이 다음 페이지를 받는 동안, 서버는 이 페이지를 미리 정리·변환해 둡니다
+    if body.html and not body.error:
+        with job.lock:
+            if job.prep is None:
+                job.prep = PagePrep(job)
+        job.prep.submit(body.id)
     return {"ok": True, "received": job.done}
 
 

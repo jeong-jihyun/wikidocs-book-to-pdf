@@ -385,3 +385,35 @@ def test_image_embedder_gives_up_after_streak():
     t0 = time.time()
     assert e.to_data_uri("https://wikidocs.net/another.png") is None
     assert time.time() - t0 < 0.5
+
+
+def test_relay_prepares_pages_while_phone_sends(client, env):
+    """폰이 보내는 동안 서버가 미리 장 PDF 를 만들어 두고, 결과 PDF 는 미리 만들지 않았을 때와 같다."""
+    def run(wait_before_finish: float):
+        r = client.post("/jobs", headers=KEY, json={"book_url": f"{env}/book/9999", "relay": True, "include_images": False})
+        jid = r.json()["id"]
+        items = client.post(f"/jobs/{jid}/relay/toc", headers=KEY, json={"html": mock.toc_html()}).json()["items"]
+        for it in items:
+            assert client.post(f"/jobs/{jid}/relay/page", headers=KEY, json={"id": it["id"], "html": mock.page_html(it["id"])}).status_code == 200
+        time.sleep(wait_before_finish)  # 폰이 아직 보내는 중이라고 가정 → 그 사이 서버가 미리 정리
+        assert client.post(f"/jobs/{jid}/relay/finish", headers=KEY).status_code == 200
+        j = wait_done(client, jid)
+        assert j["status"] == "done", (j["message"], j["logs"])
+        return j, len(items)
+
+    j1, n = run(3.0)
+    assert any("미리 변환" in l for l in j1["logs"]), j1["logs"]
+    # 같은 페이지를 다른 내용으로 다시 보내면 미리 만든 것을 쓰지 않고 새로 만든다
+    r = client.post("/jobs", headers=KEY, json={"book_url": f"{env}/book/9999", "relay": True, "include_images": False})
+    jid = r.json()["id"]
+    items = client.post(f"/jobs/{jid}/relay/toc", headers=KEY, json={"html": mock.toc_html()}).json()["items"]
+    first = items[0]["id"]
+    client.post(f"/jobs/{jid}/relay/page", headers=KEY, json={"id": first, "html": mock.page_html(first)})
+    time.sleep(2.0)
+    client.post(f"/jobs/{jid}/relay/page", headers=KEY, json={"id": first, "html": mock.page_html(first).replace("</body>", "<p>다시 보낸 내용</p></body>")})
+    for it in items[1:]:
+        client.post(f"/jobs/{jid}/relay/page", headers=KEY, json={"id": it["id"], "html": mock.page_html(it["id"])})
+    client.post(f"/jobs/{jid}/relay/finish", headers=KEY)
+    j2 = wait_done(client, jid)
+    assert j2["status"] == "done", (j2["message"], j2["logs"])
+    assert j2["pdf"]["pages"] == j1["pdf"]["pages"]

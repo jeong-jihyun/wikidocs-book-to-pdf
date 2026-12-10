@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import os
+import queue
 import shutil
 import threading
 import time
@@ -64,6 +65,9 @@ class Job:
     # 목차별 진행 표시용: 목차 목록(제목은 한 번만 내려보냄)과 문서별 결과(o=받음, f=실패)
     toc_items: list = field(default_factory=list)  # [{"id","title","depth"}]
     item_state: dict = field(default_factory=dict)
+    prep: object = None  # PagePrep (폰이 보내는 동안 미리 정리하는 일꾼)
+    prepared: dict = field(default_factory=dict)  # 문서 id -> (장 PDF 경로, 쪽수, 원본 html 해시)
+    embedder: object = None
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def log(self, text: str) -> None:
@@ -110,6 +114,89 @@ class Job:
         if self.status == "done":
             d["pdf"] = {"name": self.cfg.output_name, "size": self.pdf_size, "pages": self.pdf_pages}
         return d
+
+
+def _make_embedder(job: "Job"):
+    """그림 처리기는 작업당 한 개만 만들어 미리 정리하는 일꾼과 본 처리가 함께 씁니다(실패 누적도 공유)."""
+    with job.lock:
+        if job.embedder is None and job.cfg.include_images:
+            job.embedder = ImageEmbedder(wikidocs_base())
+        return job.embedder
+
+
+def _clean_body(job: "Job", page, embedder) -> str:
+    """본문에 그림을 넣거나(켠 경우) 그림 태그를 지웁니다."""
+    if embedder:
+        return embedder.embed(page.html, page.images)
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(page.html, "lxml")
+    for im in soup.find_all("img"):
+        im.decompose()
+    return soup.body.decode_contents() if soup.body else page.html
+
+
+class PagePrep:
+    """폰이 페이지를 보내는 동안 서버가 놀지 않도록, 도착한 페이지를 바로 정리해 둡니다.
+    (본문 정리 → 그림 줄이기 → 장별 PDF). 폰이 다 보낸 뒤에는 남은 것만 하면 됩니다.
+    서버 CPU 가 아주 작아도 폰 요청 응답이 밀리지 않게, 이 일꾼 스레드는 우선순위를 가장 낮춥니다."""
+
+    def __init__(self, job: "Job"):
+        self.job = job
+        self.q: "queue.Queue[Optional[str]]" = queue.Queue()
+        self.by_id: dict[str, TocItem] = {}
+        self.thread = threading.Thread(target=self._loop, daemon=True, name=f"prep-{job.id}")
+        self.thread.start()
+
+    def submit(self, page_id: str) -> None:
+        self.q.put(page_id)
+
+    def finish(self) -> None:
+        """남은 일을 마칠 때까지 기다립니다(취소하면 바로 멈춤)."""
+        self.q.put(None)
+        while self.thread.is_alive():
+            self.thread.join(0.5)
+            self.job.check_cancel()
+
+    def _loop(self) -> None:
+        try:
+            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 19)
+        except Exception:
+            pass
+        while True:
+            try:
+                pid = self.q.get(timeout=2)
+            except queue.Empty:
+                # 작업이 끝났거나 취소·오류로 닫혔으면 스스로 종료 (스레드가 남지 않게)
+                if self.job.cancel.is_set() or self.job.status in ("error", "cancelled", "done"):
+                    return
+                continue
+            if pid is None or self.job.cancel.is_set():
+                return
+            try:
+                self._one(pid)
+            except Exception:
+                pass  # 미리 정리하다 실패한 건 본 처리에서 다시 시도하므로 무시
+
+    def _one(self, pid: str) -> None:
+        job = self.job
+        entry = job.pages.get(pid)
+        if not entry or entry[1]:
+            return
+        if not self.by_id:
+            _t, items = parse_toc(job.toc_html, wikidocs_base())
+            self.by_id = {it.id: it for it in items}
+        item = self.by_id.get(pid)
+        if item is None:
+            return
+        html = entry[0]
+        page = parse_page(html, item.url, item.title)
+        body = _clean_body(job, page, _make_embedder(job))
+        work = os.path.join(settings.work_dir, job.id)
+        os.makedirs(work, exist_ok=True)
+        path = os.path.join(work, f"pre_{pid}.pdf")
+        pages = render_chapter(item, body, _crumb(item, self.by_id), path, "")
+        job.prepared[pid] = (path, pages, hash(html))
 
 
 class RelayClient:
@@ -171,25 +258,25 @@ def run_job(job: Job) -> None:
 
         # ── 수집
         job.phase, job.done = "crawl", 0
-        embedder = ImageEmbedder(wikidocs_base()) if cfg.include_images else None
+        if cfg.relay and job.prep:
+            job.message = "서버가 정리하던 마지막 페이지를 마무리하는 중"
+            job.prep.finish()  # 폰이 보내는 동안 미리 정리해 둔 일이 끝나길 기다림
+        embedder = _make_embedder(job)
         collected: dict[str, tuple[str, str]] = {}  # id -> (본문 html, 실패 사유)
+        ready_pdf: dict[str, tuple[str, int]] = {}  # 미리 만들어 둔 장 PDF: id -> (경로, 쪽수)
         streak = 0
         for i, it in enumerate(items, 1):
             job.check_cancel()
             job.message = f"({i}/{len(items)}) {it.title}" + (" — 서버가 정리 중" if cfg.relay else "")
             try:
-                page = parse_page(client.get_html(it.url), it.url, it.title)
-                body = page.html
-                if embedder:
-                    body = embedder.embed(body, page.images)
+                pre = job.prepared.get(it.id)
+                entry = job.pages.get(it.id) if cfg.relay else None
+                if pre and entry and not entry[1] and pre[2] == hash(entry[0]) and os.path.exists(pre[0]):
+                    ready_pdf[it.id] = (pre[0], pre[1])  # 이미 정리·변환까지 끝난 장
+                    collected[it.id] = ("", "")
                 else:
-                    from bs4 import BeautifulSoup
-
-                    soup = BeautifulSoup(body, "lxml")
-                    for im in soup.find_all("img"):
-                        im.decompose()
-                    body = soup.body.decode_contents() if soup.body else body
-                collected[it.id] = (body, "")
+                    page = parse_page(client.get_html(it.url), it.url, it.title)
+                    collected[it.id] = (_clean_body(job, page, embedder), "")
                 job.item_state[it.id] = "o"
                 streak = 0
             except CrawlError as e:
@@ -201,6 +288,8 @@ def run_job(job: Job) -> None:
                 if streak >= 5:
                     raise CrawlError(f"연속 5개 페이지 실패로 중단합니다. 마지막 사유: {e}")
             job.done = i
+        if ready_pdf:
+            job.log(f"폰이 받는 동안 {len(ready_pdf)}개 장을 미리 변환해 두었습니다")
         if embedder and embedder.disabled:
             job.log("서버에서 그림을 받을 수 없어(위키독스가 서버 접속을 막음) 그림 받기를 멈추고 문구로 대체했습니다")
         if embedder and embedder.skipped:
@@ -214,7 +303,11 @@ def run_job(job: Job) -> None:
             job.message = f"({i}/{len(items)}) {it.title}"
             body, fail = collected.pop(it.id)
             path = os.path.join(work, f"ch_{i:04d}.pdf")
-            pages = render_chapter(it, body, _crumb(it, by_id), path, fail)
+            if it.id in ready_pdf:
+                src, pages = ready_pdf[it.id]
+                os.replace(src, path)
+            else:
+                pages = render_chapter(it, body, _crumb(it, by_id), path, fail)
             chapters.append(Chapter(it, path, pages))
             job.done = i
 
