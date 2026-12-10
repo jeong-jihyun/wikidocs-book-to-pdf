@@ -17,7 +17,7 @@ export const stopRelay = (jobId: string) => {
 
 // 앱에서는 웹뷰(진짜 브라우저 화면)로 페이지를 받습니다. WikiWebViewHost 가 이 함수를 등록해 줍니다.
 // 등록이 없으면(예: 컴퓨터에서 시험) 일반 요청(fetch)으로 받습니다.
-export type WikiLoader = (url: string, asText?: boolean, fresh?: boolean) => Promise<string>;
+export type WikiLoader = (url: string, asText?: boolean, fresh?: number) => Promise<string>;
 let loader: WikiLoader | null = null;
 export const setWikiLoader = (l: WikiLoader | null) => {
   loader = l;
@@ -58,7 +58,7 @@ export class WikiFetchError extends Error {
   }
 }
 
-async function fetchText(url: string, base: string, asText = false, fresh = false): Promise<string> {
+async function fetchText(url: string, base: string, asText = false, fresh = 0): Promise<string> {
   if (!url.startsWith(base + '/')) throw new WikiFetchError(0, '위키독스 주소만 받을 수 있습니다.');
   if (loader) return loader(url, asText, fresh);
   const ctrl = new AbortController();
@@ -94,14 +94,16 @@ export function parseDisallow(robots: string): string[] {
   return out;
 }
 
-// 받기에 실패하면: 잠깐 쉬었다가, 두 번째부터는 웹뷰의 저장된 임시 파일(캐시)을 지우고 다시 읽습니다. (최대 3번)
+// 받기에 실패하면: 잠깐 쉬었다가 다시 읽습니다. (최대 3번)
+//  · 2번째: 웹뷰의 저장된 임시 파일(캐시)을 지우고
+//  · 3번째: 기존 연결(세션·쿠키)을 끊고 완전히 새 웹뷰로 연결
 // 404(진짜 없는 페이지)만 다시 해도 소용없으므로 바로 포기합니다.
 async function getWithRetry(url: string, base: string, isStopped: () => boolean): Promise<string> {
   let last: WikiFetchError | null = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     if (isStopped()) throw new WikiFetchError(-1, '중단');
     try {
-      return await fetchText(url, base, false, attempt > 0);
+      return await fetchText(url, base, false, attempt); // 0 보통 · 1 캐시 지우고 · 2 연결(세션)을 끊고 완전히 새로
     } catch (e: any) {
       last = e;
       if (e.status === 404 || e.status === -1) throw e;
@@ -117,7 +119,7 @@ async function sendPage(api: RelayApi, jobId: string, id: string, html: string, 
   for (const w of waits) {
     if (w) await sleep(w);
     try {
-      await api.relayPage(jobId, id, html, error);
+      await api.relayPage(jobId, id, html, error, w > 0); // 다시 보낼 때는 이전 연결을 끊고 새 연결로
       return 'ok';
     } catch (e: any) {
       if (e?.status === 409 || e?.status === 404) return 'closed';

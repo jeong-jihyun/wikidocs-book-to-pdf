@@ -74,7 +74,7 @@ export class Api {
 
   private async req<T>(
     path: string,
-    opts: { method?: string; body?: unknown; timeout?: number } = {},
+    opts: { method?: string; body?: unknown; timeout?: number; fresh?: boolean } = {},
   ): Promise<T> {
     if (!this.base) throw new ApiError(0, '서버 주소를 먼저 입력해 주세요.');
     const ctrl = new AbortController();
@@ -82,7 +82,8 @@ export class Api {
     try {
       const res = await fetch(this.base + path, {
         method: opts.method ?? 'GET',
-        headers: { 'X-API-Key': this.key, 'Content-Type': 'application/json' },
+        // fresh: 다시 보낼 때는 이전 연결을 끊고(Connection: close) 새 연결로 보냄
+        headers: { 'X-API-Key': this.key, 'Content-Type': 'application/json', ...(opts.fresh ? { Connection: 'close', 'Cache-Control': 'no-store' } : {}) },
         body: opts.body ? JSON.stringify(opts.body) : undefined,
         signal: ctrl.signal,
       });
@@ -125,9 +126,9 @@ export class Api {
     return this.req<{ title: string; items: { id: string; title: string; url: string }[] }>(
       `/jobs/${id}/relay/toc`, { method: 'POST', body: { html_b64: toBase64Utf8(html) }, timeout: 60000 });
   }
-  relayPage(id: string, pageId: string, html: string, error = '') {
+  relayPage(id: string, pageId: string, html: string, error = '', fresh = false) {
     return this.req<{ ok: boolean }>(`/jobs/${id}/relay/page`, {
-      method: 'POST', body: { id: pageId, html_b64: toBase64Utf8(html), error }, timeout: 60000 });
+      method: 'POST', body: { id: pageId, html_b64: toBase64Utf8(html), error }, timeout: 60000, fresh });
   }
   relayFinish(id: string) {
     return this.req<{ ok: boolean }>(`/jobs/${id}/relay/finish`, { method: 'POST', timeout: 60000 });

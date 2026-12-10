@@ -10,7 +10,7 @@ type Pending = {
   reject: (e: WikiFetchError) => void;
   timer: ReturnType<typeof setTimeout>;
 };
-type Req = { n: number; uri: string; asText: boolean; fresh: boolean };
+type Req = { n: number; uri: string; asText: boolean; fresh: number };
 
 const ALLOWED_HOST = 'wikidocs.net';
 
@@ -32,7 +32,7 @@ export function WikiWebViewHost() {
 
   useEffect(() => {
     setWikiLoader(
-      (url, asText = false, fresh = false) =>
+      (url, asText = false, fresh = 0) =>
         new Promise<string>((resolve, reject) => {
           if (pending.current) return reject(new WikiFetchError(0, '이전 페이지를 아직 받는 중입니다.'));
           lastHttp.current = null;
@@ -61,13 +61,15 @@ export function WikiWebViewHost() {
       {req ? (
         <WebView
           key={req.n}
-          ref={(w) => { if (w && req.fresh) w.clearCache?.(true); }}
+          ref={(w) => { if (w && req.fresh >= 1) w.clearCache?.(true); }}
           source={{ uri: req.uri }}
           injectedJavaScript={buildExtractScript(req.asText)}
           javaScriptEnabled
           // 다시 읽을 때는 저장된 임시 파일(캐시)을 쓰지 않고 새로 받음
-          cacheEnabled={!req.fresh}
-          cacheMode={req.fresh ? 'LOAD_NO_CACHE' : 'LOAD_DEFAULT'}
+          cacheEnabled={req.fresh < 1}
+          cacheMode={req.fresh >= 1 ? 'LOAD_NO_CACHE' : 'LOAD_DEFAULT'}
+          // 3번째 시도: 쿠키·저장소가 없는 완전히 새 세션(시크릿 모드)으로 연결
+          incognito={req.fresh >= 2}
           domStorageEnabled
           originWhitelist={['https://*']}
           // 위키독스 밖으로 가는 이동(광고·팝업 등)은 막음
