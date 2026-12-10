@@ -2,7 +2,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { startKeepAlive, stopKeepAlive } from '../keepAlive';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Api, ApiError, JobStatus } from '../api';
 import { isRelayActive, stopRelay } from '../relay';
@@ -88,10 +87,8 @@ export function ProgressScreen({
   useEffect(() => {
     if (!receiving) return;
     void activateKeepAwakeAsync('relay').catch(() => {});
-    void startKeepAlive('위키독스 PDF', '책을 받는 중입니다. 끝날 때까지 이 알림을 지우지 마세요.');
     return () => {
       void deactivateKeepAwake('relay').catch(() => {});
-      void stopKeepAlive();
     };
   }, [receiving]);
 

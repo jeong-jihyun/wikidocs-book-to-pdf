@@ -13,6 +13,7 @@ import { BookScreen } from './src/screens/BookScreen';
 import { DEFAULTS, loadSettings, saveSettings, Settings } from './src/storage';
 import { C } from './src/ui';
 import { AppHeader } from './src/AppHeader';
+import { useJobNotifier } from './src/useJobNotifier';
 
 type Screen = 'loading' | StepKey;
 
@@ -24,6 +25,9 @@ export default function App() {
   settingsRef.current = settings;
 
   const api = useMemo(() => new Api(settings.serverUrl, settings.apiKey), [settings.serverUrl, settings.apiKey]);
+
+  // 진행 상황을 폰 상단 알림으로 (어느 탭에 있든, 앱이 가려져도)
+  useJobNotifier(api, Platform.OS === 'web' ? '' : settings.lastJobId);
 
   const update = useCallback((p: Partial<Settings>) => {
     const next = { ...settingsRef.current, ...p };
