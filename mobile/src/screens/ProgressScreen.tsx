@@ -1,6 +1,7 @@
 // 3·4단계: 서버가 수집·변환하는 동안 진행 상황을 보여주는 화면
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Api, ApiError, JobStatus } from '../api';
 import { isRelayActive, stopRelay } from '../relay';
@@ -74,6 +75,16 @@ export function ProgressScreen({
       clearInterval(t);
     };
   }, [api, jobId, onDone]);
+
+  // 폰이 위키독스에서 받는 동안에는 화면이 꺼지지 않게 합니다. (화면이 꺼지면 안드로이드가 받기를 늦추거나 멈춥니다)
+  const receiving = job?.status === 'collecting';
+  useEffect(() => {
+    if (!receiving) return;
+    void activateKeepAwakeAsync('relay').catch(() => {});
+    return () => {
+      void deactivateKeepAwake('relay').catch(() => {});
+    };
+  }, [receiving]);
 
   const finished = job && (job.status === 'error' || job.status === 'cancelled');
   const pct = job ? overall(job) : 0;

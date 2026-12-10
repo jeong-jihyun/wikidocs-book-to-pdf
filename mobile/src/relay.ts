@@ -98,6 +98,14 @@ export function parseDisallow(robots: string): string[] {
   return out;
 }
 
+// 위키독스가 요청을 막으면(403·429·503) 같은 페이지에서 오래 쉬었다가(초) 다시 시도합니다. 건너뛰지 않고 이어서 받습니다.
+export const RELAY_TUNING = { cooldownSecs: [60, 120, 180, 300] };
+const BLOCKED = (status: number) => status === 403 || status === 429 || status === 503;
+// 중간에 중단 요청이 오면 바로 깨어나도록 잘게 쉽니다.
+async function sleepUnlessStopped(sec: number, isStopped: () => boolean) {
+  for (let t = 0; t < sec && !isStopped(); t += 1) await sleep(Math.min(1, sec - t) * 1000);
+}
+
 // 받기에 실패하면: 잠깐 쉬었다가 다시 읽습니다. (최대 3번)
 //  · 2번째: 웹뷰의 저장된 임시 파일(캐시)을 지우고
 //  · 3번째: 기존 연결(세션·쿠키)을 끊고 완전히 새 웹뷰로 연결
@@ -179,11 +187,22 @@ export async function runRelay(
       if (!allowed(it.url, disallow)) {
         error = '사이트의 robots.txt 가 이 주소의 수집을 허용하지 않습니다.';
       } else {
-        try {
-          html = await getWithRetry(it.url, base, stopped);
-        } catch (e: any) {
-          if (e.status === -1) return;
-          error = e.message;
+        for (let cool = 0; ; cool++) {
+          try {
+            html = await getWithRetry(it.url, base, stopped);
+            error = '';
+            break;
+          } catch (e: any) {
+            if (e.status === -1) return;
+            error = e.message;
+            // 차단(403 등)이면 건너뛰지 않고 오래 쉬었다가 같은 페이지부터 다시 — 차단이 풀리길 기다림
+            if (BLOCKED(e.status) && cool < RELAY_TUNING.cooldownSecs.length) {
+              await sleepUnlessStopped(RELAY_TUNING.cooldownSecs[cool], stopped);
+              if (stopped()) return;
+              continue;
+            }
+            break;
+          }
         }
       }
       streak = error ? streak + 1 : 0;
