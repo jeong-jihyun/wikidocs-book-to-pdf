@@ -25,7 +25,8 @@
             "usesCleartextTraffic": true
           }
         }
-      ]
+      ],
+      "./plugins/withForegroundService"
     ],
     "web": {
       "bundler": "metro",
