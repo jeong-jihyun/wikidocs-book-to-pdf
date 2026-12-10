@@ -27,12 +27,12 @@ const COLLECTOR = `(async function(){
     if (!res.ok) { var err = new Error((data && typeof data.detail === 'string') ? data.detail : ('서버 오류 ' + res.status)); err.status = res.status; throw err; }
     return data;
   }
-  async function get(url){
+  async function get(url, fresh){
     for (var a = 0; a < 3; a++) {
       try {
-        var r = await fetch(url, { credentials: 'same-origin' });
+        var r = await fetch(url, { credentials: 'same-origin', cache: (fresh || a > 0) ? 'reload' : 'default' });
         if (r.status === 200) return await r.text();
-        if (r.status === 404 || r.status === 401 || r.status === 403) { var e1 = new Error('접근이 거부되었거나 없는 페이지입니다(' + r.status + ').'); e1.fatal = true; throw e1; }
+        if (r.status === 404) { var e1 = new Error('없는 페이지입니다(404).'); e1.fatal = true; throw e1; }
         if (r.status === 429) await sleep(10000);
       } catch (e) { if (e.fatal) throw e; }
       await sleep(2000 * (a + 1));
@@ -51,10 +51,13 @@ const COLLECTOR = `(async function(){
     for (var i = 0; i < n; i++) {
       var it = toc.items[i], html = '', error = '';
       await sleep(delay * 1000);
-      try { html = await get(it.url); } catch (e) { error = e.message; }
+      for (var a = 0; a < 3; a++) { try { html = await get(it.url, a > 0); error = ''; break; } catch (e) { error = e.message; await sleep(2000 * (a + 1)); } }
       streak = error ? streak + 1 : 0; last = error || last;
-      if (streak >= 5) { await api('/jobs/' + jobId + '/relay/abort', 'POST', { message: '연속 5개 페이지를 받지 못해 중단합니다. 마지막 사유: ' + last }); throw new Error('연속으로 받지 못해 중단했습니다. ' + last); }
-      await api('/jobs/' + jobId + '/relay/page', 'POST', { id: it.id, html_b64: b64(html), error: error });
+      if (streak >= 15) { await api('/jobs/' + jobId + '/relay/abort', 'POST', { message: '연속 15개 페이지를 받지 못해 중단합니다. 마지막 사유: ' + last }); throw new Error('연속으로 받지 못해 중단했습니다. ' + last); }
+      if (error && streak % 5 === 0) await sleep(20000);
+      var sent = false;
+      for (var w = 0; w < 4 && !sent; w++) { try { if (w) await sleep([0, 3000, 8000, 15000][w]); await api('/jobs/' + jobId + '/relay/page', 'POST', { id: it.id, html_b64: b64(html), error: error }); sent = true; } catch (e2) { if (e2 && (e2.status === 404 || e2.status === 409)) throw e2; } }
+      if (!sent) { try { await api('/jobs/' + jobId + '/relay/page', 'POST', { id: it.id, html_b64: '', error: '서버로 보내지 못해 건너뜀' }); } catch (e3) {} }
       say('<b>' + toc.title + '</b><br>페이지 받는 중 ' + (i + 1) + ' / ' + n + '<br><small>이 탭을 닫지 말고 열어 두세요.</small>');
     }
     await api('/jobs/' + jobId + '/relay/finish', 'POST');

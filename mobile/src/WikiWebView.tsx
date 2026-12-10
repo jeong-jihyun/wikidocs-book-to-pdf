@@ -10,7 +10,7 @@ type Pending = {
   reject: (e: WikiFetchError) => void;
   timer: ReturnType<typeof setTimeout>;
 };
-type Req = { n: number; uri: string; asText: boolean };
+type Req = { n: number; uri: string; asText: boolean; fresh: boolean };
 
 const ALLOWED_HOST = 'wikidocs.net';
 
@@ -32,7 +32,7 @@ export function WikiWebViewHost() {
 
   useEffect(() => {
     setWikiLoader(
-      (url, asText = false) =>
+      (url, asText = false, fresh = false) =>
         new Promise<string>((resolve, reject) => {
           if (pending.current) return reject(new WikiFetchError(0, '이전 페이지를 아직 받는 중입니다.'));
           lastHttp.current = null;
@@ -49,7 +49,7 @@ export function WikiWebViewHost() {
             );
           }, 60000);
           pending.current = { resolve, reject, timer };
-          setReq({ n: ++counter.current, uri: url, asText });
+          setReq({ n: ++counter.current, uri: url, asText, fresh });
         }),
     );
     return () => setWikiLoader(null);
@@ -61,9 +61,13 @@ export function WikiWebViewHost() {
       {req ? (
         <WebView
           key={req.n}
+          ref={(w) => { if (w && req.fresh) w.clearCache?.(true); }}
           source={{ uri: req.uri }}
           injectedJavaScript={buildExtractScript(req.asText)}
           javaScriptEnabled
+          // 다시 읽을 때는 저장된 임시 파일(캐시)을 쓰지 않고 새로 받음
+          cacheEnabled={!req.fresh}
+          cacheMode={req.fresh ? 'LOAD_NO_CACHE' : 'LOAD_DEFAULT'}
           domStorageEnabled
           originWhitelist={['https://*']}
           // 위키독스 밖으로 가는 이동(광고·팝업 등)은 막음

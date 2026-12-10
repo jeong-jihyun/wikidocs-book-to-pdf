@@ -17,7 +17,7 @@ export const stopRelay = (jobId: string) => {
 
 // 앱에서는 웹뷰(진짜 브라우저 화면)로 페이지를 받습니다. WikiWebViewHost 가 이 함수를 등록해 줍니다.
 // 등록이 없으면(예: 컴퓨터에서 시험) 일반 요청(fetch)으로 받습니다.
-export type WikiLoader = (url: string, asText?: boolean) => Promise<string>;
+export type WikiLoader = (url: string, asText?: boolean, fresh?: boolean) => Promise<string>;
 let loader: WikiLoader | null = null;
 export const setWikiLoader = (l: WikiLoader | null) => {
   loader = l;
@@ -58,9 +58,9 @@ export class WikiFetchError extends Error {
   }
 }
 
-async function fetchText(url: string, base: string, asText = false): Promise<string> {
+async function fetchText(url: string, base: string, asText = false, fresh = false): Promise<string> {
   if (!url.startsWith(base + '/')) throw new WikiFetchError(0, '위키독스 주소만 받을 수 있습니다.');
-  if (loader) return loader(url, asText);
+  if (loader) return loader(url, asText, fresh);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 30000);
   try {
@@ -94,19 +94,36 @@ export function parseDisallow(robots: string): string[] {
   return out;
 }
 
+// 받기에 실패하면: 잠깐 쉬었다가, 두 번째부터는 웹뷰의 저장된 임시 파일(캐시)을 지우고 다시 읽습니다. (최대 3번)
+// 404(진짜 없는 페이지)만 다시 해도 소용없으므로 바로 포기합니다.
 async function getWithRetry(url: string, base: string, isStopped: () => boolean): Promise<string> {
   let last: WikiFetchError | null = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     if (isStopped()) throw new WikiFetchError(-1, '중단');
     try {
-      return await fetchText(url, base);
+      return await fetchText(url, base, false, attempt > 0);
     } catch (e: any) {
       last = e;
-      if (e.status === 404 || e.status === 401 || e.status === 403) throw e; // 다시 해도 소용없음
+      if (e.status === 404 || e.status === -1) throw e;
       await sleep(e.status === 429 ? 10000 : 2000 * (attempt + 1));
     }
   }
   throw last!;
+}
+
+// 서버로 보내기: 일시적인 오류(403·5xx·끊김)는 간격을 늘려 가며 다시 보냅니다. 서버가 작업을 닫았으면 false.
+async function sendPage(api: RelayApi, jobId: string, id: string, html: string, error: string): Promise<'ok' | 'closed' | 'failed'> {
+  const waits = [0, 3000, 8000, 15000];
+  for (const w of waits) {
+    if (w) await sleep(w);
+    try {
+      await api.relayPage(jobId, id, html, error);
+      return 'ok';
+    } catch (e: any) {
+      if (e?.status === 409 || e?.status === 404) return 'closed';
+    }
+  }
+  return 'failed';
 }
 
 /**
@@ -161,20 +178,15 @@ export async function runRelay(
         }
       }
       streak = error ? streak + 1 : 0;
-      if (streak >= 5) return void (await abort(`연속 5개 페이지를 받지 못해 중단합니다. 마지막 사유: ${error}`));
-      try {
-        await api.relayPage(jobId, it.id, html, error);
-      } catch (e: any) {
-        // 서버가 취소·종료한 작업이면 조용히 끝냄, 일시적 오류면 한 번 더
-        if (e?.status === 409 || e?.status === 404) return;
-        await sleep(3000);
-        try {
-          await api.relayPage(jobId, it.id, html, error);
-        } catch (e2: any) {
-          if (e2?.status === 409 || e2?.status === 404) return;
-          throw e2;
-        }
+      // 연속으로 실패하면 쉬었다가(차단이 풀리길 기다림) 계속합니다. 너무 오래 계속되면(15개) 그때만 멈춥니다.
+      if (streak >= 15) return void (await abort(`연속 15개 페이지를 받지 못해 중단합니다. 마지막 사유: ${error}`));
+      if (error && streak % 5 === 0) await sleep(20000);
+      let r = await sendPage(api, jobId, it.id, html, error);
+      if (r === 'failed') {
+        // 이 페이지는 서버로 보내지 못했습니다. 작은 실패 기록만 보내고 다음 페이지로 넘어갑니다.
+        r = await sendPage(api, jobId, it.id, '', '서버로 보내지 못해 건너뜀');
       }
+      if (r === 'closed') return;
     }
     if (!stopped()) await api.relayFinish(jobId);
   } catch (e: any) {
