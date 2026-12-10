@@ -12,6 +12,7 @@ import { SettingsScreen } from './src/screens/SettingsScreen';
 import { BookScreen } from './src/screens/BookScreen';
 import { DEFAULTS, loadSettings, saveSettings, Settings } from './src/storage';
 import { C } from './src/ui';
+import { AppHeader } from './src/AppHeader';
 
 type Screen = 'loading' | StepKey;
 
@@ -107,13 +108,8 @@ export default function App() {
       {Platform.OS !== 'web' ? <WikiWebViewHost /> : null}
       {/* 웹: 넓은 화면에서는 가운데 폰 폭으로 보여 줌 */}
       <View style={{ flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center', backgroundColor: C.bg }}>
-      {screen !== 'loading' ? (
-        <Stepper
-          current={screen}
-          enabled={{ book: true, settings: true, toc: !!settings.lastJobId, progress: !!settings.lastJobId, result: !!result }}
-          onGo={setScreen}
-        />
-      ) : null}
+      <AppHeader />
+      <View style={{ flex: 1 }}>
       {screen === 'loading' ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg }}>
           <ActivityIndicator size="large" color={C.primary} />
@@ -146,6 +142,10 @@ export default function App() {
           onLeave={() => setScreen('book')}
           onReset={resetAll}
           onOpenToc={() => setScreen('toc')}
+          onShowResult={(j) => {
+            setResult(j);
+            setScreen('result');
+          }}
         />
       ) : null}
       {screen === 'result' && result ? (
@@ -155,6 +155,14 @@ export default function App() {
           settings={settings}
           onNew={resetAll}
           onSettings={() => setScreen('settings')}
+        />
+      ) : null}
+      </View>
+      {screen !== 'loading' ? (
+        <Stepper
+          current={screen}
+          enabled={{ book: true, settings: true, toc: !!settings.lastJobId, progress: !!settings.lastJobId, result: !!result }}
+          onGo={setScreen}
         />
       ) : null}
       </View>

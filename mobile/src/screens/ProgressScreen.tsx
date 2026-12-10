@@ -32,6 +32,7 @@ export function ProgressScreen({
   onLeave,
   onReset,
   onOpenToc,
+  onShowResult,
 }: {
   api: Api;
   jobId: string;
@@ -39,12 +40,15 @@ export function ProgressScreen({
   onLeave: () => void;
   onReset: () => void;
   onOpenToc?: () => void;
+  onShowResult?: (j: JobStatus) => void;
 }) {
   const insets = useSafeAreaInsets();
   const [job, setJob] = useState<JobStatus | null>(null);
   const [warn, setWarn] = useState('');
   const [lost, setLost] = useState(false);
   const fails = useRef(0);
+  // 이 화면을 보는 동안 작업이 끝났을 때만 결과로 넘어감 (이미 끝난 작업을 열면 진행 기록을 그대로 보여 줌)
+  const sawRunning = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -58,7 +62,8 @@ export function ProgressScreen({
         fails.current = 0;
         setWarn('');
         setJob(j);
-        if (j.status === 'done') onDone(j);
+        if (j.status !== 'done') sawRunning.current = true;
+        else if (sawRunning.current) onDone(j);
       } catch (e: any) {
         if (!alive) return;
         if (e instanceof ApiError && e.status === 404) {
@@ -145,6 +150,9 @@ export function ProgressScreen({
         )}
       </Card>
 
+      {job && job.status === 'done' && onShowResult ? (
+        <Btn title="4 결과 보기" onPress={() => onShowResult(job)} />
+      ) : null}
       {job && job.item_codes && !finished ? <TocLive api={api} jobId={jobId} codes={job.item_codes} /> : null}
 
       {warn ? <Card tone="warn"><Note text={warn} tone="warn" /></Card> : null}
