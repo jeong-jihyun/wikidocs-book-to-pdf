@@ -179,6 +179,7 @@ export async function runRelay(
     const disallow = await robotsP;
 
     let streak = 0;
+    let sending: Promise<'ok' | 'closed' | 'failed'> = Promise.resolve('ok');
     for (const it of toc.items) {
       if (stopped()) return;
       await sleep(Math.max(0.5, delaySec) * 1000);
@@ -209,13 +210,18 @@ export async function runRelay(
       // 연속으로 실패하면 쉬었다가(차단이 풀리길 기다림) 계속합니다. 너무 오래 계속되면(15개) 그때만 멈춥니다.
       if (streak >= 15) return void (await abort(`연속 15개 페이지를 받지 못해 중단합니다. 마지막 사유: ${error}`));
       if (error && streak % 5 === 0) await sleep(20000);
-      let r = await sendPage(api, jobId, it.id, html, error);
-      if (r === 'failed') {
-        // 이 페이지는 서버로 보내지 못했습니다. 작은 실패 기록만 보내고 다음 페이지로 넘어갑니다.
-        r = await sendPage(api, jobId, it.id, '', '서버로 보내지 못해 건너뜀');
-      }
-      if (r === 'closed') return;
+      // 서버로 보내는 동안 기다리지 않고 바로 다음 페이지를 받으러 감 (보내기는 순서대로 하나씩)
+      if ((await sending) === 'closed') return;
+      sending = (async () => {
+        let r = await sendPage(api, jobId, it.id, html, error);
+        if (r === 'failed') {
+          // 이 페이지는 서버로 보내지 못했습니다. 작은 실패 기록만 보내고 다음 페이지로 넘어갑니다.
+          r = await sendPage(api, jobId, it.id, '', '서버로 보내지 못해 건너뜀');
+        }
+        return r;
+      })();
     }
+    if ((await sending) === 'closed') return;
     if (!stopped()) await api.relayFinish(jobId);
   } catch (e: any) {
     if (e?.status === 409 || e?.status === 404) return;
