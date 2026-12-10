@@ -19,7 +19,7 @@ from PIL import Image
 from .step3_crawler import USER_AGENT
 
 MAX_BYTES = 8 * 1024 * 1024        # 그림 1장 최대 원본 크기
-MAX_PX = 1100                      # 가로 최대 픽셀 (A4 본문 폭이면 충분)
+MAX_PX = 1000                      # 가로 최대 픽셀 (A4 본문 폭이면 충분)
 TOTAL_CAP = 120 * 1024 * 1024      # 책 전체에 넣을 그림 총량 상한
 MAX_REDIRECTS = 3
 
@@ -83,17 +83,21 @@ class ImageEmbedder:
             return (data, ctype) if len(data) <= 512 * 1024 else None
         try:
             im = Image.open(io.BytesIO(data))
+            # JPEG 는 읽을 때부터 작게 줄여서 읽으면 훨씬 빠름 (무료 서버는 CPU 가 매우 작아 이 단계가 병목이었음)
+            if im.format == "JPEG":
+                im.draft("RGB", (MAX_PX, MAX_PX))
             im.load()
         except Exception:
             return None
         if im.width > MAX_PX:
-            im = im.resize((MAX_PX, max(1, round(im.height * MAX_PX / im.width))), Image.LANCZOS)
+            im = im.resize((MAX_PX, max(1, round(im.height * MAX_PX / im.width))), Image.BICUBIC, reducing_gap=2.0)
         has_alpha = im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info)
         out = io.BytesIO()
-        if has_alpha or ctype in ("image/png", "image/gif"):
-            im.convert("RGBA" if has_alpha else "RGB").save(out, "PNG", optimize=True)
+        if has_alpha:  # 투명 배경이 있는 그림만 PNG 로 유지 (최적화 단계는 느려서 생략)
+            im.convert("RGBA").save(out, "PNG")
             return out.getvalue(), "image/png"
-        im.convert("RGB").save(out, "JPEG", quality=82, optimize=True)
+        # 그 밖의 그림(화면 캡처·사진 등)은 JPEG 로: 변환이 빠르고 PDF 크기도 훨씬 작아짐
+        im.convert("RGB").save(out, "JPEG", quality=80)
         return out.getvalue(), "image/jpeg"
 
     MAX_FAIL_STREAK = 4

@@ -104,7 +104,7 @@ def test_full_job(client, env):
     assert r.status_code == 200
     jid = r.json()["id"]
     j = wait_done(client, jid)
-    assert j["status"] == "done", j
+    assert j["status"] == "done", (j["message"], j["logs"])
     assert j["total"] == 8 and j["book_title"] == "시험용 가상 책"
     assert j["failed_count"] == 1 and "404" in j["failed"][0]["reason"]
     assert j["pdf"]["name"] == "시험 책.pdf" and j["pdf"]["pages"] >= 10
@@ -292,7 +292,7 @@ def test_relay_job_phone_sends_pages(client, env):
     assert client.post(f"/jobs/{jid}/relay/page", headers=KEY, json={"id": "abc", "html": "x"}).status_code == 400
     assert client.post(f"/jobs/{jid}/relay/finish", headers=KEY).status_code == 200
     j = wait_done(client, jid)
-    assert j["status"] == "done", j
+    assert j["status"] == "done", (j["message"], j["logs"])
     assert j["pdf"]["pages"] >= len(items)
     assert mock.Handler.hits == []  # 서버는 위키독스에 한 번도 접속하지 않음
     # 끝난 뒤에는 더 못 보냄
