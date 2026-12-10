@@ -15,6 +15,7 @@
 """
 from __future__ import annotations
 
+import base64
 import html
 import os
 import secrets
@@ -82,13 +83,23 @@ def _job(job_id: str):
     return job
 
 
+def _decode_b64_html(b64: str) -> str:
+    """폰·북마크릿은 페이지를 base64로 감싸 보냅니다. (코드 예제 같은 글자를 서버 앞단 방화벽이 공격으로 오해해 403으로 막는 일을 피함)"""
+    try:
+        return base64.b64decode(b64.encode("ascii"), validate=False).decode("utf-8", "replace")
+    except Exception:
+        raise HTTPException(400, "전송된 내용을 해석하지 못했습니다(base64).")
+
+
 class RelayToc(BaseModel):
-    html: str
+    html: str = ""
+    html_b64: str = ""
 
 
 class RelayPage(BaseModel):
     id: str
     html: str = ""
+    html_b64: str = ""
     error: str = ""
 
 
@@ -117,6 +128,8 @@ def relay_pending():
 @app.post("/jobs/{job_id}/relay/toc", dependencies=[Depends(require_key)])
 def relay_toc(job_id: str, body: RelayToc):
     job = _relay_job(job_id)
+    if body.html_b64:
+        body.html = _decode_b64_html(body.html_b64)
     if len(body.html) > _MAX_RELAY_HTML:
         raise HTTPException(413, "목차 페이지가 너무 큽니다.")
     title, items = parse_toc(body.html, wikidocs_base())
@@ -141,6 +154,8 @@ def relay_page(job_id: str, body: RelayPage):
     job = _relay_job(job_id)
     if not body.id.isdigit():
         raise HTTPException(400, "문서 번호가 올바르지 않습니다.")
+    if body.html_b64:
+        body.html = _decode_b64_html(body.html_b64)
     if len(body.html) > _MAX_RELAY_HTML:
         raise HTTPException(413, "페이지가 너무 큽니다.")
     with job.lock:

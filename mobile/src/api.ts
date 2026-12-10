@@ -123,11 +123,11 @@ export class Api {
   // 폰이 위키독스에서 받은 페이지를 서버로 전달 (서버가 위키독스에 직접 접속하지 못할 때)
   relayToc(id: string, html: string) {
     return this.req<{ title: string; items: { id: string; title: string; url: string }[] }>(
-      `/jobs/${id}/relay/toc`, { method: 'POST', body: { html }, timeout: 60000 });
+      `/jobs/${id}/relay/toc`, { method: 'POST', body: { html_b64: toBase64Utf8(html) }, timeout: 60000 });
   }
   relayPage(id: string, pageId: string, html: string, error = '') {
     return this.req<{ ok: boolean }>(`/jobs/${id}/relay/page`, {
-      method: 'POST', body: { id: pageId, html, error }, timeout: 60000 });
+      method: 'POST', body: { id: pageId, html_b64: toBase64Utf8(html), error }, timeout: 60000 });
   }
   relayFinish(id: string) {
     return this.req<{ ok: boolean }>(`/jobs/${id}/relay/finish`, { method: 'POST', timeout: 60000 });
@@ -208,4 +208,31 @@ export class Api {
       body: { session_id: sid, folder_id: folderId },
     });
   }
+}
+
+
+// 글자(UTF-8)를 base64 로 바꿉니다. 코드 예제 같은 글자가 서버 앞단 방화벽에 걸려 403 이 나는 것을 막기 위해
+// 위키독스 페이지는 이 형태로 감싸서 보냅니다. (앱 환경에 btoa/Buffer 가 없어도 동작하도록 직접 구현)
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+export function toBase64Utf8(text: string): string {
+  const bytes: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    let c = text.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length) {
+      const d = text.charCodeAt(i + 1);
+      if (d >= 0xdc00 && d <= 0xdfff) { c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00); i++; }
+    }
+    if (c < 0x80) bytes.push(c);
+    else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000) bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    else bytes.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+  }
+  const out: string[] = [];
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i], b = bytes[i + 1], c = bytes[i + 2];
+    out.push(B64[a >> 2], B64[((a & 3) << 4) | ((b ?? 0) >> 4)],
+      b === undefined ? '=' : B64[((b & 15) << 2) | ((c ?? 0) >> 6)],
+      c === undefined ? '=' : B64[c & 63]);
+  }
+  return out.join('');
 }

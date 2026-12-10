@@ -359,3 +359,16 @@ def test_split_items_skips_non_body():
     assert [i.title for i in skipped] == ["광고", "후원 안내", "Sponsors"]
     only = [mk(1, "광고")]
     assert split_items(only) == (only, [])
+
+
+def test_relay_accepts_base64_html(client, env):
+    import base64
+    h = KEY
+    r = client.post("/jobs", headers=h, json={"book_url": f"{env}/book/9999", "relay": True, "include_images": False})
+    jid = r.json()["id"]
+    # 방화벽이 막을 만한 글자가 들어 있어도 base64 로 보내면 그대로 받아야 함
+    scary = "<html><body><pre>cat /etc/passwd; rm -rf / ; <script>alert(1)</script> ' OR 1=1 --</pre></body></html>"
+    r = client.post(f"/jobs/{jid}/relay/page", headers=h, json={"id": "123", "html_b64": base64.b64encode(scary.encode()).decode()})
+    assert r.status_code == 200
+    r = client.post(f"/jobs/{jid}/relay/page", headers=h, json={"id": "124", "html_b64": "%%%"})
+    assert r.status_code in (200, 400)

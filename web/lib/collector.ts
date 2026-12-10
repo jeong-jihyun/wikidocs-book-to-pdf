@@ -19,6 +19,7 @@ const COLLECTOR = `(async function(){
     document.getElementById('wd-close').onclick = function(){ box.remove(); window.__wdCollecting = false; };
     return;
   }
+  function b64(t) { var u = new TextEncoder().encode(t), s = '', i; for (i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); }
   async function api(path, method, body){
     var res = await fetch(S + path, { method: method || 'GET', headers: { 'X-API-Key': K, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     var txt = await res.text(), data = null;
@@ -45,7 +46,7 @@ const COLLECTOR = `(async function(){
     jobId = p.id;
     var delay = Math.max(0.5, Number(p.delay_sec) || 1);
     say('목차를 받는 중…');
-    var toc = await api('/jobs/' + jobId + '/relay/toc', 'POST', { html: await get(p.book_url) });
+    var toc = await api('/jobs/' + jobId + '/relay/toc', 'POST', { html_b64: b64(await get(p.book_url)) });
     var n = toc.items.length, streak = 0, last = '';
     for (var i = 0; i < n; i++) {
       var it = toc.items[i], html = '', error = '';
@@ -53,7 +54,7 @@ const COLLECTOR = `(async function(){
       try { html = await get(it.url); } catch (e) { error = e.message; }
       streak = error ? streak + 1 : 0; last = error || last;
       if (streak >= 5) { await api('/jobs/' + jobId + '/relay/abort', 'POST', { message: '연속 5개 페이지를 받지 못해 중단합니다. 마지막 사유: ' + last }); throw new Error('연속으로 받지 못해 중단했습니다. ' + last); }
-      await api('/jobs/' + jobId + '/relay/page', 'POST', { id: it.id, html: html, error: error });
+      await api('/jobs/' + jobId + '/relay/page', 'POST', { id: it.id, html_b64: b64(html), error: error });
       say('<b>' + toc.title + '</b><br>페이지 받는 중 ' + (i + 1) + ' / ' + n + '<br><small>이 탭을 닫지 말고 열어 두세요.</small>');
     }
     await api('/jobs/' + jobId + '/relay/finish', 'POST');
