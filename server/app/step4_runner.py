@@ -95,7 +95,7 @@ class Job:
             "id": self.id,
             "status": self.status,
             "phase": self.phase,
-            "phase_label": PHASE_LABEL.get(self.phase, self.phase),
+            "phase_label": ("2/4 서버가 받은 페이지를 정리하는 중 (그림 처리)" if (self.cfg.relay and self.status == "running" and self.phase == "crawl") else ("1/4 폰이 페이지를 받아 서버로 보내는 중" if self.status == "collecting" else PHASE_LABEL.get(self.phase, self.phase))),
             "done": self.done,
             "total": self.total,
             "message": self.message,
@@ -176,7 +176,7 @@ def run_job(job: Job) -> None:
         streak = 0
         for i, it in enumerate(items, 1):
             job.check_cancel()
-            job.message = f"({i}/{len(items)}) {it.title}"
+            job.message = f"({i}/{len(items)}) {it.title}" + (" — 서버가 정리 중" if cfg.relay else "")
             try:
                 page = parse_page(client.get_html(it.url), it.url, it.title)
                 body = page.html
@@ -201,6 +201,8 @@ def run_job(job: Job) -> None:
                 if streak >= 5:
                     raise CrawlError(f"연속 5개 페이지 실패로 중단합니다. 마지막 사유: {e}")
             job.done = i
+        if embedder and embedder.disabled:
+            job.log("서버에서 그림을 받을 수 없어(위키독스가 서버 접속을 막음) 그림 받기를 멈추고 문구로 대체했습니다")
         if embedder and embedder.skipped:
             job.log(f"불러오지 못한 그림 {embedder.skipped}개는 문구로 대체했습니다")
 

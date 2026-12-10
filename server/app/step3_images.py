@@ -46,6 +46,8 @@ class ImageEmbedder:
         self.session = requests.Session()
         self.session.headers["User-Agent"] = USER_AGENT
         self.skipped = 0
+        self.fail_streak = 0   # 그림 받기가 연속으로 실패한 횟수
+        self.disabled = False  # 연속 실패가 계속되면 더 시도하지 않음(서버 주소가 막힌 경우 시간 낭비 방지)
 
     def _download(self, url: str) -> tuple[bytes, str] | None:
         for _ in range(MAX_REDIRECTS + 1):
@@ -54,7 +56,7 @@ class ImageEmbedder:
                 return None
             if not _is_public_host(p.hostname, self.allow_hosts):
                 return None
-            r = self.session.get(url, stream=True, timeout=(8, 20), allow_redirects=False)
+            r = self.session.get(url, stream=True, timeout=(4, 10), allow_redirects=False)
             if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("Location"):
                 url = urljoin(url, r.headers["Location"])
                 r.close()
@@ -94,9 +96,15 @@ class ImageEmbedder:
         im.convert("RGB").save(out, "JPEG", quality=82, optimize=True)
         return out.getvalue(), "image/jpeg"
 
+    MAX_FAIL_STREAK = 4
+
     def to_data_uri(self, url: str) -> str | None:
         if url in self.cache:
             return self.cache[url]
+        if self.disabled:  # 이미 여러 번 연달아 실패 → 기다리지 않고 문구로 대체
+            self.skipped += 1
+            self.cache[url] = None
+            return None
         result = None
         try:
             got = self._download(url)
@@ -109,6 +117,11 @@ class ImageEmbedder:
             result = None
         if result is None:
             self.skipped += 1
+            self.fail_streak += 1
+            if self.fail_streak >= self.MAX_FAIL_STREAK:
+                self.disabled = True
+        else:
+            self.fail_streak = 0
         self.cache[url] = result
         return result
 

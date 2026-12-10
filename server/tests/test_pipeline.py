@@ -372,3 +372,16 @@ def test_relay_accepts_base64_html(client, env):
     assert r.status_code == 200
     r = client.post(f"/jobs/{jid}/relay/page", headers=h, json={"id": "124", "html_b64": "%%%"})
     assert r.status_code in (200, 400)
+
+
+def test_image_embedder_gives_up_after_streak():
+    import time
+    from app.step3_images import ImageEmbedder
+    e = ImageEmbedder("https://wikidocs.net")
+    e._download = lambda url: None  # 모든 그림 받기가 실패하는 상황
+    for i in range(4):
+        assert e.to_data_uri(f"https://wikidocs.net/img{i}.png") is None
+    assert e.disabled
+    t0 = time.time()
+    assert e.to_data_uri("https://wikidocs.net/another.png") is None
+    assert time.time() - t0 < 0.5
