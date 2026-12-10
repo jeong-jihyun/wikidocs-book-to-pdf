@@ -64,6 +64,8 @@ export function WikiWebViewHost() {
           ref={(w) => { if (w && req.fresh >= 1) w.clearCache?.(true); }}
           source={{ uri: req.uri }}
           injectedJavaScript={buildExtractScript(req.asText)}
+          // 문서가 열리자마자도 본문 도착을 지켜보다가, HTML 읽기가 끝나는 즉시 가져옴 (그림·광고 로딩을 기다리지 않음)
+          injectedJavaScriptBeforeContentLoaded={req.asText ? undefined : buildExtractScript(false, true)}
           javaScriptEnabled
           // 다시 읽을 때는 저장된 임시 파일(캐시)을 쓰지 않고 새로 받음
           cacheEnabled={req.fresh < 1}

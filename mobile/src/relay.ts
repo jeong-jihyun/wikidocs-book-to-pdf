@@ -24,26 +24,30 @@ export const setWikiLoader = (l: WikiLoader | null) => {
 };
 
 // 웹뷰 안에서 실행되어, 페이지가 다 그려지면(본문 또는 목차가 나타나면) 내용을 앱으로 보내는 스크립트
-export function buildExtractScript(asText: boolean): string {
+export function buildExtractScript(asText: boolean, early = false): string {
   // 위키독스는 처음에 "잠시만 기다리십시오…" 보안 확인 화면을 보여 주고 몇 초 뒤 스스로 통과합니다.
   // 그 화면의 내용을 보내지 않도록, 진짜 본문(또는 목차)이 나타날 때까지 기다립니다. (최대 약 35초, 0.25초마다 확인)
   return `(function(){
-  var tries = 0, asText = ${asText ? 'true' : 'false'};
-  function ready(){ return !!document.querySelector('.page-content, .toc-item'); }
+  var tries = 0, asText = ${asText ? 'true' : 'false'}, early = ${early ? 'true' : 'false'};
+  // early(문서 시작 때 주입): HTML 읽기가 끝나면(DOMContentLoaded) 그림·광고가 다 불러와지기를 기다리지 않고 바로 보냄
+  function ready(){ return (!early || document.readyState !== 'loading') && !!document.querySelector('.page-content, .toc-item'); }
   function challenge(){ return /잠시만|Just a moment|Attention Required|Checking your browser/i.test(document.title || ''); }
   function send(){
+    if (window.__wdSent) return;
+    window.__wdSent = true;
     window.ReactNativeWebView.postMessage(JSON.stringify({
       url: location.href,
       html: asText ? (document.body ? document.body.innerText : '') : document.documentElement.outerHTML
     }));
   }
   function tick(){
+    if (window.__wdSent) return;
     tries++;
     // 진단용: 5초마다 지금 보이는 화면의 제목을 앱에 알려 줌 (실패했을 때 원인을 화면에 보여 주기 위해)
     if (tries % 20 === 1) window.ReactNativeWebView.postMessage(JSON.stringify({ status: true, title: (document.title || '').slice(0, 40) }));
-    if (asText) return send();
+    if (asText) { if (early) return; return send(); }
     if (ready() && !challenge()) return send();
-    if (tries >= 140) { if (!challenge()) send(); return; }
+    if (tries >= 140) { if (early) return; if (!challenge()) send(); return; }
     setTimeout(tick, 250);
   }
   tick();
