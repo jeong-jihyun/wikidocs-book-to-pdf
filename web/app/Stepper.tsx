@@ -1,5 +1,5 @@
 'use client';
-// 화면 맨 위의 단계 탭: 1 설정 · 2 목차 · 3 수집·변환 · 4 결과 (지나온 단계는 눌러서 돌아갈 수 있음)
+// 화면 맨 아래 탭바: 1 설정 · 2 목차 · 3 수집·변환 · 4 결과 (지나온 단계는 눌러서 돌아갈 수 있음)
 import React from 'react';
 
 export type StepKey = 'book' | 'toc' | 'progress' | 'result' | 'settings';
@@ -13,7 +13,7 @@ const STEPS: { key: StepKey; n: string; label: string }[] = [
 
 export function Stepper({ current, enabled, onGo }: { current: StepKey; enabled: Record<StepKey, boolean>; onGo: (k: StepKey) => void }) {
   return (
-    <nav className="stepper" role="tablist" aria-label="진행 단계">
+    <nav className="stepper bottom" role="tablist" aria-label="진행 단계">
       {STEPS.map((st) => (
         <button
           key={st.key}

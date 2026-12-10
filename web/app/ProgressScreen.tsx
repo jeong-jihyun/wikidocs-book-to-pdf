@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Api, ApiError, JobStatus } from '@/lib/api';
 import { Bar, Btn, Card, Note, StepBadge } from './ui';
 import { CollectGuide } from './CollectGuide';
+import { codeCounts, TocLive } from './TocLive';
 
 // 단계별로 전체 막대에서 차지하는 구간 (수집이 오래 걸리므로 가장 넓게)
 const RANGE: Record<string, [number, number]> = {
@@ -15,13 +16,16 @@ export function overall(j: JobStatus): number {
   return a + (b - a) * frac;
 }
 
-export function ProgressScreen({ api, jobId, onDone, onLeave, onReset, onOpenToc }: {
+export function ProgressScreen({ api, jobId, onDone, onLeave, onReset, onOpenToc, onShowResult }: {
   api: Api; jobId: string; onDone: (j: JobStatus) => void; onLeave: () => void; onReset: () => void; onOpenToc?: () => void;
+  onShowResult?: (j: JobStatus) => void;
 }) {
   const [job, setJob] = useState<JobStatus | null>(null);
   const [warn, setWarn] = useState('');
   const [lost, setLost] = useState(false);
   const fails = useRef(0);
+  // 이 화면을 보는 동안 작업이 끝났을 때만 결과로 넘어감 (이미 끝난 작업을 열면 진행 기록을 그대로 보여 줌)
+  const sawRunning = useRef(false);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
 
@@ -35,7 +39,10 @@ export function ProgressScreen({ api, jobId, onDone, onLeave, onReset, onOpenToc
         const j = await api.getJob(jobId);
         if (!alive) return;
         fails.current = 0; setWarn(''); setJob(j);
-        if (j.status === 'done') doneRef.current(j);
+        if (j.status !== 'done') sawRunning.current = true;
+        else if (sawRunning.current) doneRef.current(j);
+        // 브라우저 탭 제목에도 진행률 표시 (다른 탭에 있어도 보이게)
+        document.title = j.status === 'done' ? '✓ PDF 완성 · 위키독스 PDF' : `${Math.round(overall(j) * 100)}% · 위키독스 PDF`;
       } catch (e: any) {
         if (!alive) return;
         if (e instanceof ApiError && e.status === 404) setLost(true);
@@ -45,8 +52,8 @@ export function ProgressScreen({ api, jobId, onDone, onLeave, onReset, onOpenToc
       }
     };
     tick();
-    const t = setInterval(tick, 1500);
-    return () => { alive = false; clearInterval(t); };
+    const t = setInterval(tick, 1000); // 1초마다 새 상태
+    return () => { alive = false; clearInterval(t); document.title = '위키독스 → PDF'; };
   }, [api, jobId]);
 
   const finished = !!job && (job.status === 'error' || job.status === 'cancelled');
@@ -72,9 +79,14 @@ export function ProgressScreen({ api, jobId, onDone, onLeave, onReset, onOpenToc
             <Bar value={pct} />
             <div style={{ marginTop: 8, fontSize: 15 }}>{Math.round(pct * 100)}%{job.total ? `  ·  ${job.done} / ${job.total}` : ''}</div>
             {job.item_codes ? (
-              <div style={{ marginTop: 6, fontSize: 14 }}>
-                목차 {job.item_codes.length - (job.item_codes.split('s').length - 1)}개 중 <span style={{ color: 'var(--ok)' }}>받음 {job.item_codes.split('o').length - 1}</span> · <span style={{ color: 'var(--err)' }}>실패 {job.item_codes.split('f').length - 1}</span>
-              </div>
+              (() => {
+                const k = codeCounts(job.item_codes);
+                return (
+                  <div style={{ marginTop: 6, fontSize: 14 }}>
+                    목차 {job.item_codes.length - k.s}개 중 <span style={{ color: 'var(--primary)' }}>받음 {k.o + k.v + k.c}</span> · <span style={{ color: 'var(--ok)' }}>PDF 완성 {k.c}</span> · <span style={{ color: 'var(--err)' }}>실패 {k.f}</span>
+                  </div>
+                );
+              })()
             ) : null}
             {!finished ? <div className="note" style={{ marginTop: 4 }}>{job.message}</div> : null}
           </>
@@ -82,7 +94,8 @@ export function ProgressScreen({ api, jobId, onDone, onLeave, onReset, onOpenToc
       </Card>
 
       {job && job.status === 'collecting' && job.total === 0 ? <CollectGuide server={api.base} apiKey={api.key} /> : null}
-      {job && job.item_codes && onOpenToc ? <Btn title="2 목차별 진행 상태 보기" kind="secondary" onClick={onOpenToc} /> : null}
+      {job && job.status === 'done' && onShowResult ? <Btn title="4 결과 보기" onClick={() => onShowResult(job)} /> : null}
+      {job && job.item_codes && !finished ? <TocLive api={api} jobId={jobId} codes={job.item_codes} /> : null}
       {warn ? <Card tone="warn"><Note text={warn} tone="warn" /></Card> : null}
       {job && job.failed_count > 0 && !finished ? (
         <Card tone="warn"><Note tone="warn" text={`불러오지 못한 페이지 ${job.failed_count}개 (PDF 에는 안내 문구로 들어갑니다)`} /></Card>

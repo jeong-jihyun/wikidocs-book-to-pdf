@@ -8,6 +8,7 @@ import { Stepper, StepKey } from './Stepper';
 import { ResultScreen } from './ResultScreen';
 import { SettingsScreen } from './SettingsScreen';
 import { BookScreen } from './BookScreen';
+import { AppHeader } from './AppHeader';
 
 type Screen = 'loading' | StepKey;
 
@@ -59,9 +60,7 @@ export default function Home() {
 
   return (
     <main className="wrap">
-      {screen !== 'loading' ? (
-        <Stepper current={screen} enabled={{ book: true, settings: true, toc: !!settings.lastJobId, progress: !!settings.lastJobId, result: !!result }} onGo={setScreen} />
-      ) : null}
+      <AppHeader />
       {screen === 'loading' ? <div style={{ textAlign: 'center', marginTop: 120 }}><span className="spin" style={{ color: 'var(--primary)' }} /></div> : null}
       {screen === 'settings' ? <SettingsScreen settings={settings} update={update} /> : null}
       {screen === 'book' ? (
@@ -70,10 +69,14 @@ export default function Home() {
       ) : null}
       {screen === 'toc' ? <TocScreen api={api} jobId={settings.lastJobId} onJob={saveResult} onGoProgress={() => setScreen('progress')} /> : null}
       {screen === 'progress' ? (
-        <ProgressScreen api={api} jobId={settings.lastJobId} onDone={handleDone} onLeave={() => setScreen('book')} onReset={resetAll} onOpenToc={() => setScreen('toc')} />
+        <ProgressScreen api={api} jobId={settings.lastJobId} onDone={handleDone} onLeave={() => setScreen('book')} onReset={resetAll} onOpenToc={() => setScreen('toc')}
+          onShowResult={(j) => { setResult(j); setScreen('result'); }} />
       ) : null}
       {screen === 'result' && result ? (
         <ResultScreen api={api} initial={result} settings={settings} onNew={resetAll} onSettings={() => setScreen('settings')} />
+      ) : null}
+      {screen !== 'loading' ? (
+        <Stepper current={screen} enabled={{ book: true, settings: true, toc: !!settings.lastJobId, progress: !!settings.lastJobId, result: !!result }} onGo={setScreen} />
       ) : null}
     </main>
   );

@@ -68,3 +68,21 @@ input:focus { outline: 2px solid var(--primary); outline-offset: 0; }
 .toc-row.w { background: var(--soft); } .toc-row.w .mk, .toc-row.w .tg { color: var(--primary); }
 .toc-row.p .mk, .toc-row.p .tt { color: #9aa5b1; }
 .toc-row.s .mk, .toc-row.s .tt { color: #9aa5b1; text-decoration: line-through; }
+/* 상단 로고 줄 */
+.app-header { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 16px; margin: -16px -16px 14px; }
+.logo { position: relative; display: inline-flex; align-items: center; justify-content: center; background: var(--primary); color: #fff; font-weight: 900; flex: 0 0 auto; line-height: 1; }
+.logo-pdf { position: absolute; right: -18%; bottom: -10%; background: #f97316; color: #fff; font-weight: 900; border: 1.5px solid #fff; border-radius: 4px; padding: 1px 3px; line-height: 1.1; }
+/* 하단 탭바 (폰 앱과 같은 배치) */
+.wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.stepper.bottom { position: fixed; top: auto; bottom: 0; left: 0; right: 0; max-width: 640px; margin: 0 auto; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); gap: 4px; }
+.stepper.bottom button { min-height: 50px; background: transparent; }
+.stepper.bottom button b { font-size: 15px; }
+.stepper.bottom button.on { background: var(--primary); }
+/* 새 상태: 서버 도착(o)·변환 중(v)·PDF 완성(c) */
+.toc-row.o .mk, .toc-row.o .tg { color: var(--primary); }
+.toc-row.v { background: var(--warn-bg); } .toc-row.v .mk, .toc-row.v .tg { color: var(--warn); }
+.toc-row.c .mk, .toc-row.c .tg { color: var(--ok); }
+.toc-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.toc-legend .lg.w, .toc-legend .lg.o { color: var(--primary); } .toc-legend .lg.v { color: var(--warn); }
+.toc-legend .lg.c { color: var(--ok); } .toc-legend .lg.f { color: var(--err); } .toc-legend .lg.p { color: #9aa5b1; }
+.toc-row { height: 40px; }

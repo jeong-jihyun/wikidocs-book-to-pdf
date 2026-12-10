@@ -1,10 +1,9 @@
 'use client';
-// 2단계: 책 목차와 목차별 수집 상태 (대기 ○ · 받는 중 ● · 받음 ✓ · 실패 ✕)
+// 2단계: 책 목차와 목차별 상태 (대기 ○ · 받는 중 ● · 서버 도착 ↓ · 변환 중 ⚙ · PDF 완성 ✓ · 실패 ✕)
 import React, { useEffect, useRef, useState } from 'react';
 import { Api, JobStatus, TocItem } from '@/lib/api';
 import { Bar, Btn, Card, Note, StepBadge } from './ui';
-
-const MARK: Record<string, string> = { o: '✓', f: '✕', w: '●', p: '○', s: '–' };
+import { activeIndex, TocRows } from './TocLive';
 
 export function TocScreen({ api, jobId, onJob, onGoProgress }: {
   api: Api; jobId: string; onJob: (j: JobStatus) => void; onGoProgress: () => void;
@@ -15,7 +14,6 @@ export function TocScreen({ api, jobId, onJob, onGoProgress }: {
   const [lost, setLost] = useState(false);
   const onJobRef = useRef(onJob);
   onJobRef.current = onJob;
-  const workRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let alive = true;
@@ -47,10 +45,11 @@ export function TocScreen({ api, jobId, onJob, onGoProgress }: {
 
   const codes = job?.item_codes ?? '';
   const count = (c: string) => codes.split(c).length - 1;
-  const ok = count('o'), bad = count('f'), working = count('w'), wait = count('p'), skip = count('s');
+  const ok = count('o') + count('v') + count('c'), bad = count('f'), working = count('w'), wait = count('p'), skip = count('s');
   const total = codes.length - skip;
   const ended = !!job && (job.status === 'error' || job.status === 'cancelled');
-  const workIdx = codes.indexOf('w');
+  const workIdx = activeIndex(codes);
+  const listRef = useRef<HTMLDivElement>(null);
 
   return (
     <>
@@ -68,24 +67,13 @@ export function TocScreen({ api, jobId, onJob, onGoProgress }: {
               </div>
               {ended ? <Note tone="err" text={job.message} /> : <div className="note" style={{ marginTop: 4 }}>{job.phase_label}</div>}
               <Btn title="3 수집·변환 진행 보기" kind="secondary" onClick={onGoProgress} />
-              {workIdx >= 0 ? <Btn title="지금 받는 항목으로 이동" kind="ghost" onClick={() => workRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })} /> : null}
+              {workIdx >= 0 ? <Btn title="지금 처리 중인 항목으로 이동" kind="ghost" onClick={() => (listRef.current?.children[workIdx] as HTMLElement | undefined)?.scrollIntoView({ block: 'center', behavior: 'smooth' })} /> : null}
             </>
           )}
       </Card>
       {items.length > 0 && total > 0 ? (
-        <div className="toc-list">
-          {items.map((it, i) => {
-            const c = codes[i] ?? 'p';
-            return (
-              <div key={it.id} className={`toc-row ${c}`} ref={c === 'w' ? workRef : undefined} style={{ paddingLeft: 8 + Math.min(it.depth, 3) * 12 }}>
-                <span className="mk">{MARK[c]}</span>
-                <span className="tt">{it.title}</span>
-                {c === 'w' ? <span className="tg">받는 중</span> : null}
-                {c === 's' ? <span className="tg" style={{ color: 'var(--sub)' }}>제외</span> : null}
-                {c === 'f' ? <span className="tg">실패</span> : null}
-              </div>
-            );
-          })}
+        <div className="toc-list" ref={listRef}>
+          <TocRows items={items} codes={codes} />
         </div>
       ) : null}
     </>
