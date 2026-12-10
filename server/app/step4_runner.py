@@ -366,6 +366,13 @@ class JobManager:
     def submit(self, cfg: JobConfig) -> Job:
         self.purge()
         with self.lock:
+            if cfg.relay:
+                # 새 변환을 시작했다는 건 폰이 이전 받기를 버렸다는 뜻이므로, 받던 중에 멈춘 옛 작업은 정리합니다.
+                # (정리하지 않으면 자리만 차지해 '진행 중인 작업이 너무 많습니다'가 나옴)
+                for old in [j for j in self.jobs.values() if j.status == "collecting"]:
+                    old.cancel.set()
+                    old.status, old.message, old.finished = "cancelled", "새 변환을 시작해서 이 작업은 닫았습니다", time.time()
+                    shutil.rmtree(os.path.join(settings.work_dir, old.id), ignore_errors=True)
             active = [j for j in self.jobs.values() if j.status in ("queued", "running", "collecting")]
             if len(active) >= self.MAX_ACTIVE:
                 raise CrawlError("진행 중인 작업이 너무 많습니다. 잠시 뒤에 다시 시도해 주세요.")

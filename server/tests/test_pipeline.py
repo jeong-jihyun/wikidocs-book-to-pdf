@@ -417,3 +417,14 @@ def test_relay_prepares_pages_while_phone_sends(client, env):
     j2 = wait_done(client, jid)
     assert j2["status"] == "done", (j2["message"], j2["logs"])
     assert j2["pdf"]["pages"] == j1["pdf"]["pages"]
+
+
+def test_new_relay_job_closes_stale_collecting_jobs(client, env):
+    """멈춘 옛 '받는 중' 작업이 자리를 차지해 새 변환이 막히지 않는다."""
+    ids = []
+    for _ in range(5):  # MAX_ACTIVE(3)보다 많이 만들어도 계속 시작할 수 있어야 함
+        r = client.post("/jobs", headers=KEY, json={"book_url": f"{env}/book/9999", "relay": True})
+        assert r.status_code == 200, r.text
+        ids.append(r.json()["id"])
+    states = [client.get(f"/jobs/{i}", headers=KEY).json()["status"] for i in ids]
+    assert states[:-1] == ["cancelled"] * 4 and states[-1] == "collecting", states
