@@ -346,7 +346,7 @@ def test_item_codes_and_toc_endpoint(client, env):
     client.post(f"/jobs/{jid}/relay/page", headers=KEY, json={"id": items[0]["id"], "html": mock.page_html(items[0]["id"])})
     client.post(f"/jobs/{jid}/relay/page", headers=KEY, json={"id": items[1]["id"], "error": "403"})
     codes = client.get(f"/jobs/{jid}", headers=KEY).json()["item_codes"]
-    assert codes[:3] == "ofw" and len(codes) == n
+    assert codes[0] in "ovc" and codes[1:3] == "fw" and len(codes) == n  # 받은 장은 곧바로 변환(v)→완성(c)
     client.delete(f"/jobs/{jid}", headers=KEY)
 
 
@@ -428,3 +428,15 @@ def test_new_relay_job_closes_stale_collecting_jobs(client, env):
         ids.append(r.json()["id"])
     states = [client.get(f"/jobs/{i}", headers=KEY).json()["status"] for i in ids]
     assert states[:-1] == ["cancelled"] * 4 and states[-1] == "collecting", states
+
+
+def test_codes_show_made_and_converting(client, env):
+    """변환 중(v)·장 PDF 완성(c) 표시가 받음(o)보다 앞서고, 실패(f)·제외(s)는 그대로 둔다."""
+    from app.step4_runner import manager
+    from app.step4_runner import Job, JobConfig
+    job = Job(id="t", cfg=JobConfig.model_construct(book_url="x"))
+    job.toc_items = [{"id": x, "title": x, "depth": 0} for x in "abcde"]
+    job.item_state.update({"a": "o", "d": "f", "e": "s"})
+    job.made.update({"a", "d"})
+    job.converting.add("b")
+    assert job.item_codes()[:2] == "cv" and job.item_codes()[3:] == "fs"

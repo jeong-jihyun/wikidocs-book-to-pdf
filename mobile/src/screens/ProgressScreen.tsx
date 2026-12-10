@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Api, ApiError, JobStatus } from '../api';
 import { isRelayActive, stopRelay } from '../relay';
 import { Bar, Btn, C, Card, Note, StepBadge } from '../ui';
+import { codeCounts, TocLive } from '../TocLive';
 
 // 단계별로 전체 막대에서 차지하는 구간 (수집이 오래 걸리므로 가장 넓게)
 const RANGE: Record<string, [number, number]> = {
@@ -70,7 +71,7 @@ export function ProgressScreen({
       }
     };
     tick();
-    const t = setInterval(tick, 1500);
+    const t = setInterval(tick, 1000); // 1초마다 새 상태
     return () => {
       alive = false;
       clearInterval(t);
@@ -122,14 +123,19 @@ export function ProgressScreen({
             <Text style={{ color: C.ink, marginTop: 8, fontSize: 15 }}>
               {Math.round(pct * 100)}%{job.total ? `  ·  ${job.done} / ${job.total}` : ''}
             </Text>
-            {job.item_codes ? (
-              <Text style={{ color: C.ink, marginTop: 6, fontSize: 14 }}>
-                목차 {job.item_codes.length - (job.item_codes.split('s').length - 1)}개 중{' '}
-                <Text style={{ color: C.ok }}>받음 {job.item_codes.split('o').length - 1}</Text>
-                {' · '}
-                <Text style={{ color: C.err }}>실패 {job.item_codes.split('f').length - 1}</Text>
-              </Text>
-            ) : null}
+            {job.item_codes ? (() => {
+              const k = codeCounts(job.item_codes);
+              return (
+                <Text style={{ color: C.ink, marginTop: 6, fontSize: 14 }}>
+                  목차 {job.item_codes.length - k.s}개 중{' '}
+                  <Text style={{ color: C.primary }}>받음 {k.o + k.v + k.c}</Text>
+                  {' · '}
+                  <Text style={{ color: C.ok }}>PDF 완성 {k.c}</Text>
+                  {' · '}
+                  <Text style={{ color: C.err }}>실패 {k.f}</Text>
+                </Text>
+              );
+            })() : null}
             {job.status !== 'error' && job.status !== 'cancelled' ? (
               <Text style={{ color: C.sub, marginTop: 4 }} numberOfLines={2}>
                 {job.message}
@@ -139,7 +145,7 @@ export function ProgressScreen({
         )}
       </Card>
 
-      {job && job.item_codes && onOpenToc ? <Btn title="2 목차별 진행 상태 보기" kind="secondary" onPress={onOpenToc} /> : null}
+      {job && job.item_codes && !finished ? <TocLive api={api} jobId={jobId} codes={job.item_codes} /> : null}
 
       {warn ? <Card tone="warn"><Note text={warn} tone="warn" /></Card> : null}
 

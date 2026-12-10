@@ -39,6 +39,8 @@ PHASE_LABEL = {
     "done": "완료",
 }
 
+PREP_WORKERS = 2  # 서버가 동시에 변환하는 장 수 (무료 서버 CPU 가 작아 2개로 제한)
+
 
 @dataclass
 class Job:
@@ -69,6 +71,9 @@ class Job:
     prepared: dict = field(default_factory=dict)  # 문서 id -> (장 PDF 경로, 쪽수, 원본 html 해시)
     embedder: object = None
     lock: threading.Lock = field(default_factory=threading.Lock)
+    # 실시간 표시용: 지금 변환 중인 장, 장 PDF 가 완성된 장
+    converting: set = field(default_factory=set)
+    made: set = field(default_factory=set)
 
     def log(self, text: str) -> None:
         self.logs.append(time.strftime("%H:%M:%S ") + text)
@@ -79,11 +84,20 @@ class Job:
             raise Cancelled()
 
     def item_codes(self) -> str:
-        """목차 순서대로 글자 1개씩: o=받음 f=실패 w=받는 중 p=대기. (제목은 /jobs/{id}/toc 로 한 번만 보냄)"""
+        """목차 순서대로 글자 1개씩: p=대기 w=폰이 받는 중 o=서버 도착 v=PDF 변환 중 c=장 PDF 완성 f=실패 s=제외.
+        (제목은 /jobs/{id}/toc 로 한 번만 보냄)"""
         out: list[str] = []
         working = False
+        made, conv = set(self.made), set(self.converting)
         for it in self.toc_items:
             st = self.item_state.get(it["id"])
+            if st not in ("s", "f"):
+                if it["id"] in made:
+                    out.append("c")
+                    continue
+                if it["id"] in conv:
+                    out.append("v")
+                    continue
             if st is None and it["id"] in self.pages:
                 st = "f" if self.pages[it["id"]][1] else "o"
             if st is None:
@@ -145,18 +159,24 @@ class PagePrep:
         self.job = job
         self.q: "queue.Queue[Optional[str]]" = queue.Queue()
         self.by_id: dict[str, TocItem] = {}
-        self.thread = threading.Thread(target=self._loop, daemon=True, name=f"prep-{job.id}")
-        self.thread.start()
+        self.by_lock = threading.Lock()
+        self.threads = [
+            threading.Thread(target=self._loop, daemon=True, name=f"prep-{job.id}-{n}") for n in range(PREP_WORKERS)
+        ]
+        for t in self.threads:
+            t.start()
 
     def submit(self, page_id: str) -> None:
         self.q.put(page_id)
 
     def finish(self) -> None:
         """남은 일을 마칠 때까지 기다립니다(취소하면 바로 멈춤)."""
-        self.q.put(None)
-        while self.thread.is_alive():
-            self.thread.join(0.5)
-            self.job.check_cancel()
+        for _ in self.threads:
+            self.q.put(None)
+        for t in self.threads:
+            while t.is_alive():
+                t.join(0.5)
+                self.job.check_cancel()
 
     def _loop(self) -> None:
         try:
@@ -183,20 +203,26 @@ class PagePrep:
         entry = job.pages.get(pid)
         if not entry or entry[1]:
             return
-        if not self.by_id:
-            _t, items = parse_toc(job.toc_html, wikidocs_base())
-            self.by_id = {it.id: it for it in items}
+        with self.by_lock:
+            if not self.by_id:
+                _t, items = parse_toc(job.toc_html, wikidocs_base())
+                self.by_id = {it.id: it for it in items}
         item = self.by_id.get(pid)
         if item is None:
             return
         html = entry[0]
-        page = parse_page(html, item.url, item.title)
-        body = _clean_body(job, page, _make_embedder(job))
-        work = os.path.join(settings.work_dir, job.id)
-        os.makedirs(work, exist_ok=True)
-        path = os.path.join(work, f"pre_{pid}.pdf")
-        pages = render_chapter(item, body, _crumb(item, self.by_id), path, "")
-        job.prepared[pid] = (path, pages, hash(html))
+        job.converting.add(pid)
+        try:
+            page = parse_page(html, item.url, item.title)
+            body = _clean_body(job, page, _make_embedder(job))
+            work = os.path.join(settings.work_dir, job.id)
+            os.makedirs(work, exist_ok=True)
+            path = os.path.join(work, f"pre_{pid}.pdf")
+            pages = render_chapter(item, body, _crumb(item, self.by_id), path, "")
+            job.prepared[pid] = (path, pages, hash(html))
+            job.made.add(pid)
+        finally:
+            job.converting.discard(pid)
 
 
 class RelayClient:
@@ -297,19 +323,41 @@ def run_job(job: Job) -> None:
 
         # ── 장별 PDF
         job.phase, job.done = "render", 0
-        chapters: list[Chapter] = []
+        pages_of: dict[int, int] = {}
+        todo: list[tuple[int, TocItem]] = []
         for i, it in enumerate(items, 1):
-            job.check_cancel()
-            job.message = f"({i}/{len(items)}) {it.title}"
-            body, fail = collected.pop(it.id)
             path = os.path.join(work, f"ch_{i:04d}.pdf")
             if it.id in ready_pdf:
                 src, pages = ready_pdf[it.id]
                 os.replace(src, path)
+                pages_of[i] = pages
+                job.made.add(it.id)
             else:
-                pages = render_chapter(it, body, _crumb(it, by_id), path, fail)
-            chapters.append(Chapter(it, path, pages))
-            job.done = i
+                todo.append((i, it))
+        job.done = len(pages_of)
+        count_lock = threading.Lock()
+
+        def _render(i: int, it: TocItem) -> None:
+            job.check_cancel()
+            body, fail = collected.pop(it.id)
+            job.converting.add(it.id)
+            job.message = f"({i}/{len(items)}) {it.title}"
+            try:
+                pages_of[i] = render_chapter(it, body, _crumb(it, by_id), os.path.join(work, f"ch_{i:04d}.pdf"), fail)
+            finally:
+                job.converting.discard(it.id)
+            job.made.add(it.id)
+            with count_lock:
+                job.done += 1
+
+        if todo:
+            # 장 PDF 를 2개씩 동시에 만듦
+            with ThreadPoolExecutor(max_workers=PREP_WORKERS, thread_name_prefix=f"render-{job.id}") as ex:
+                for fut in [ex.submit(_render, i, it) for i, it in todo]:
+                    fut.result()
+        chapters: list[Chapter] = [
+            Chapter(it, os.path.join(work, f"ch_{i:04d}.pdf"), pages_of[i]) for i, it in enumerate(items, 1)
+        ]
 
         # ── 합치기
         job.phase, job.done, job.message = "merge", 0, "표지·목차를 만들고 하나로 합치고 있습니다"

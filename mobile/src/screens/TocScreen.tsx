@@ -4,15 +4,9 @@ import { FlatList, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Api, JobStatus, TocItem } from '../api';
 import { Bar, Btn, C, Card, Note, StepBadge } from '../ui';
+import { MARK } from '../TocLive';
 
 const ROW = 44;
-const MARK: Record<string, { ch: string; color: string; bg: string }> = {
-  o: { ch: '✓', color: C.ok, bg: 'transparent' },
-  f: { ch: '✕', color: C.err, bg: C.errBg },
-  w: { ch: '●', color: C.primary, bg: '#e8effa' },
-  p: { ch: '○', color: '#9aa5b1', bg: 'transparent' },
-  s: { ch: '–', color: '#9aa5b1', bg: 'transparent' },
-};
 
 export function TocScreen({
   api,
@@ -81,10 +75,10 @@ export function TocScreen({
 
   const codes = job?.item_codes ?? '';
   const count = (c: string) => codes.split(c).length - 1;
-  const ok = count('o'), bad = count('f'), working = count('w'), wait = count('p'), skip = count('s');
+  const ok = count('o') + count('v') + count('c'), bad = count('f'), working = count('w'), wait = count('p'), skip = count('s');
   const total = codes.length - skip;
   const pct = total ? (ok + bad) / total : 0;
-  const workIdx = codes.indexOf('w');
+  const workIdx = codes.indexOf('w') >= 0 ? codes.indexOf('w') : codes.indexOf('v');
   const ended = job && (job.status === 'error' || job.status === 'cancelled');
 
   const goWorking = () => {
