@@ -88,9 +88,11 @@ input:focus { outline: 2px solid var(--primary); outline-offset: 0; }
 .toc-row { height: 40px; }
 
 /* ── 반응형 표준: 폰(~767) 그대로 · 폴더블 펼침/태블릿(768~) 넓힘 · PC(1024~) 화면 전체 + 왼쪽 단계 메뉴 ── */
-@media (min-width: 768px) {
-  .wrap { max-width: 720px; }
-  .stepper.bottom, .sheet { max-width: 720px; }
+/* 반응형 표준(안드로이드 창 크기 기준): 폰(~599) 그대로 · 펼친 폴드/태블릿(600~1023) 화면 꽉 채움 · PC(1024~) 왼쪽 메뉴 */
+@media (min-width: 600px) {
+  .wrap { max-width: none; padding-left: 24px; padding-right: 24px; }
+  .stepper.bottom { max-width: none; }
+  .sheet { max-width: 720px; }
 }
 @media (min-width: 1024px) {
   .wrap { max-width: none; margin: 0 0 0 112px; padding: 16px max(24px, calc((100vw - 112px - 960px) / 2)) 48px; }
